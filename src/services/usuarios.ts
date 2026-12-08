@@ -2,7 +2,10 @@ import bcrypt from 'bcryptjs';
 import { and, desc, eq, like, or, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { congregaciones, roles, usuarios } from '@/db/schema';
-import type { SessionUser } from '@/lib/auth/session';
+import {
+  invalidateSessionCache,
+  type SessionUser,
+} from '@/lib/auth/session';
 import type { RolNombre } from '@/lib/constants';
 import { ApiError } from '@/lib/errors';
 import {
@@ -45,34 +48,35 @@ export async function listarUsuarios(
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const totalRes = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(usuarios)
-    .innerJoin(roles, eq(usuarios.idRol, roles.idRol))
-    .where(whereClause);
-
-  const rows = await db
-    .select({
-      id: usuarios.idUsuario,
-      nombre: usuarios.nombre,
-      apellido: usuarios.apellido,
-      correoElectronico: usuarios.correoElectronico,
-      rol: roles.nombre,
-      idCongregacion: usuarios.idCongregacion,
-      nombreCongregacion: congregaciones.nombreSede,
-      fechaRegistro: usuarios.fechaRegistro,
-      activo: usuarios.activo,
-    })
-    .from(usuarios)
-    .innerJoin(roles, eq(usuarios.idRol, roles.idRol))
-    .leftJoin(
-      congregaciones,
-      eq(usuarios.idCongregacion, congregaciones.idCongregacion)
-    )
-    .where(whereClause)
-    .orderBy(desc(usuarios.idUsuario))
-    .limit(pageSize)
-    .offset((page - 1) * pageSize);
+  const [totalRes, rows] = await Promise.all([
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(usuarios)
+      .innerJoin(roles, eq(usuarios.idRol, roles.idRol))
+      .where(whereClause),
+    db
+      .select({
+        id: usuarios.idUsuario,
+        nombre: usuarios.nombre,
+        apellido: usuarios.apellido,
+        correoElectronico: usuarios.correoElectronico,
+        rol: roles.nombre,
+        idCongregacion: usuarios.idCongregacion,
+        nombreCongregacion: congregaciones.nombreSede,
+        fechaRegistro: usuarios.fechaRegistro,
+        activo: usuarios.activo,
+      })
+      .from(usuarios)
+      .innerJoin(roles, eq(usuarios.idRol, roles.idRol))
+      .leftJoin(
+        congregaciones,
+        eq(usuarios.idCongregacion, congregaciones.idCongregacion)
+      )
+      .where(whereClause)
+      .orderBy(desc(usuarios.idUsuario))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+  ]);
 
   return {
     data: rows.map((r) => ({
@@ -231,6 +235,8 @@ export async function editarUsuarioAdmin(
       ...(data.activo !== undefined ? { activo: data.activo } : {}),
     })
     .where(eq(usuarios.idUsuario, targetId));
+
+  invalidateSessionCache(targetId);
 
   const updated = await db
     .select({

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, BookOpen } from 'lucide-react';
+import { ArrowRight, BookOpen, ChevronDown } from 'lucide-react';
 import { getSessionUser } from '@/lib/auth/session';
 import { listarCursos } from '@/services/cursos';
 import { PublicShell } from '@/components/public-shell';
@@ -48,106 +48,100 @@ const PROFESORES = [
 ];
 
 export default async function HomePage() {
-  const user = await getSessionUser();
-  const cursosRes = await listarCursos(user, { page: '1', pageSize: '4' });
+  const [user, cursosRes] = await Promise.all([
+    getSessionUser(),
+    listarCursos(null, { page: '1', pageSize: '4' }),
+  ]);
 
   return (
     <PublicShell user={user} isLanding>
       <ScrollGrowObserver />
       <div className="w-full overflow-x-hidden">
-        {/* HERO CON FOTO REAL DEL SANTUARIO + BOTON ANIMADO */}
-        <section className="relative bg-[#1E1510] text-white min-h-[460px] flex flex-col items-center justify-center text-center px-5 py-16 overflow-hidden">
+        {/* HERO A PANTALLA COMPLETA */}
+        <section className="relative bg-[#1E1510] text-white min-h-[100svh] flex flex-col items-center justify-center text-center px-5 pt-24 pb-16 overflow-hidden">
           <img
             src="/images/hero-biblia.jpg"
             alt="Biblia abierta en el santuario"
+            fetchPriority="high"
+            decoding="async"
             className="absolute inset-0 w-full h-full object-cover object-center"
           />
           <div
             className="absolute inset-0"
             style={{
               background:
-                'linear-gradient(180deg, rgba(24,17,12,0.72) 0%, rgba(24,17,12,0.48) 46%, rgba(24,17,12,0.88) 100%)',
+                'linear-gradient(180deg, rgba(22,15,10,0.72) 0%, rgba(22,15,10,0.44) 48%, rgba(22,15,10,0.88) 100%)',
             }}
           />
-          <div className="relative z-10 max-w-2xl mx-auto space-y-5">
-            <span className="inline-block px-3.5 py-1 rounded-full bg-[#A46B29]/90 text-white text-xs font-semibold uppercase tracking-widest">
+          <div className="relative z-10 max-w-3xl mx-auto space-y-6 hero-enter">
+            <span className="inline-block px-4 py-1.5 rounded-full bg-[#A46B29]/95 text-white text-xs font-semibold uppercase tracking-[0.18em] shadow-sm">
               Formación Teológica Autodidacta
             </span>
-            <h1 className="text-4xl sm:text-5xl font-bold tracking-tight leading-[1.06] text-[#FAF7F1] drop-shadow-md">
-              centro de
+            <h1 className="text-4xl sm:text-6xl font-bold tracking-tight leading-[1.08] text-[#FAF7F1] drop-shadow-md">
+              Centro de
               <br />
-              formación teológica
+              Formación Teológica
             </h1>
 
             <div className="pt-2 flex justify-center">
-              <div className="relative inline-flex group">
-                <div
-                  className="btn-hero-aura absolute -inset-1.5 rounded-full blur-md pointer-events-none"
-                  style={{
-                    background:
-                      'radial-gradient(circle, rgba(212,163,102,0.55) 0%, rgba(164,107,41,0.18) 65%, transparent 100%)',
-                  }}
-                />
-                <Link
-                  href="/cursos"
-                  className="relative p-[2px] rounded-full overflow-hidden shadow-[0_14px_34px_-6px_rgba(164,107,41,0.6)] transition-all duration-300 group-hover:-translate-y-0.5 group-hover:scale-[1.03] active:scale-[0.98]"
-                >
-                  <span
-                    className="btn-hero-ring pointer-events-none absolute top-1/2 left-1/2 w-[260%] aspect-square"
-                    style={{
-                      background:
-                        'conic-gradient(from 0deg, transparent 0deg, transparent 210deg, #FAF0D7 285deg, #D4A366 330deg, transparent 360deg)',
-                    }}
-                  />
-                  <span
-                    className="relative flex items-center gap-3 px-5 sm:px-6 py-2.5 rounded-full overflow-hidden"
-                    style={{
-                      background:
-                        'linear-gradient(135deg, #2D1E13 0%, #7C4F1D 52%, #A46B29 100%)',
-                      boxShadow: 'inset 0 1px 0 rgba(255,245,220,0.38)',
-                    }}
-                  >
-                    <span className="btn-hero-sheen pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/35 to-transparent" />
-                    <span className="relative z-10 w-6 h-6 rounded-full bg-[#FAF7F1]/15 border border-[#F7E3BA]/35 flex items-center justify-center text-[#F7E3BA] transition-transform duration-300 group-hover:rotate-6 group-hover:scale-110">
-                      <BookOpen className="w-3.5 h-3.5" />
-                    </span>
-                    <span className="relative z-10 text-[#FAF7F1] font-bold tracking-[0.16em] group-hover:tracking-[0.20em] text-xs sm:text-sm uppercase transition-all duration-300">
-                      ESTUDIA LA PALABRA
-                    </span>
-                    <span className="relative z-10 w-6 h-6 rounded-full bg-[#FAF7F1] text-[#241A13] flex items-center justify-center transition-transform duration-300 group-hover:translate-x-1">
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </span>
-                  </span>
-                </Link>
-              </div>
+              <Link
+                href="/cursos"
+                className="group relative inline-flex items-center gap-3 px-6 sm:px-7 py-3 rounded-full border border-[#F7E3BA]/45 shadow-[0_14px_30px_-8px_rgba(164,107,41,0.55)] transition-transform duration-200 hover:-translate-y-0.5 hover:scale-[1.02] active:scale-[0.98]"
+                style={{
+                  background:
+                    'linear-gradient(135deg, #2D1E13 0%, #7C4F1D 52%, #A46B29 100%)',
+                }}
+              >
+                <span className="w-6 h-6 rounded-full bg-[#FAF7F1]/15 border border-[#F7E3BA]/35 flex items-center justify-center text-[#F7E3BA] transition-transform duration-200 group-hover:scale-110">
+                  <BookOpen className="w-3.5 h-3.5" />
+                </span>
+                <span className="text-[#FAF7F1] font-bold tracking-[0.16em] text-xs sm:text-sm uppercase">
+                  ESTUDIA LA PALABRA
+                </span>
+                <span className="w-6 h-6 rounded-full bg-[#FAF7F1] text-[#241A13] flex items-center justify-center transition-transform duration-200 group-hover:translate-x-1">
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </Link>
             </div>
 
-            <p className="font-serif-editorial italic text-xs sm:text-sm text-[#E9D5B5] max-w-lg mx-auto">
+            <p className="font-serif-editorial italic text-sm sm:text-base text-[#E9D5B5] max-w-xl mx-auto">
               «Lámpara es a mis pies tu palabra, y lumbrera a mi camino.» —
               Salmo 119:105
             </p>
           </div>
+
+          <a
+            href="#manifiesto"
+            aria-label="Deslizar hacia abajo para explorar"
+            className="scroll-cue-float absolute bottom-7 left-1/2 -translate-x-1/2 z-10 inline-flex flex-col items-center gap-1 text-[11px] uppercase tracking-[0.2em] text-[#E9D5B5] hover:text-white transition-colors"
+          >
+            <span>Explorar</span>
+            <ChevronDown className="w-4 h-4" />
+          </a>
         </section>
 
         {/* MANIFIESTO EN NOGAL PROFUNDO */}
-        <section className="scroll-grow bg-[#241A13] text-[#FAF7F1] px-6 sm:px-12 py-14 sm:py-20 border-t border-white/10">
+        <section
+          id="manifiesto"
+          className="scroll-grow bg-[#241A13] text-[#FAF7F1] px-6 sm:px-12 py-16 sm:py-24 border-t border-white/10"
+        >
           <div className="max-w-5xl mx-auto space-y-12">
-            <h2 className="text-3xl sm:text-5xl leading-[1.12] tracking-tight space-y-1">
+            <h2 className="text-3xl sm:text-5xl leading-[1.12] tracking-tight space-y-1.5">
               <div>
-                <strong className="font-bold">escucha</strong>{' '}
+                <strong className="font-bold">Escucha</strong>{' '}
                 <span className="font-light text-[#E9D5B5]">su Palabra.</span>{' '}
                 <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#A46B29] text-white align-middle ml-1">
                   <BookOpen className="w-4 h-4" />
                 </span>
               </div>
               <div>
-                <strong className="font-bold">afirma</strong>{' '}
+                <strong className="font-bold">Afirma</strong>{' '}
                 <span className="font-light text-[#E9D5B5]">
                   tu doctrina bíblica.
                 </span>
               </div>
               <div>
-                <strong className="font-bold">camina</strong>{' '}
+                <strong className="font-bold">Camina</strong>{' '}
                 <span className="font-light text-[#E9D5B5]">
                   junto a tu iglesia.
                 </span>
@@ -195,7 +189,7 @@ export default async function HomePage() {
             <div className="flex items-end">
               <div className="bg-[#241A13] text-white px-6 sm:px-8 pt-6 pb-4 rounded-t-2xl">
                 <h2 className="text-2xl sm:text-3xl leading-tight tracking-tight">
-                  ¿qué <strong className="font-bold">profesores</strong> te
+                  ¿Qué <strong className="font-bold">profesores</strong> te
                   <br />
                   acompañan en este camino?
                 </h2>
@@ -211,6 +205,7 @@ export default async function HomePage() {
                 {PROFESORES.map((prof, idx) => (
                   <article
                     key={prof.nombre}
+                    style={{ transitionDelay: `${(idx % 3) * 80}ms` }}
                     className="scroll-grow bg-[#2E2219] border border-white/10 rounded-xl overflow-hidden flex flex-col hover:border-[#D4A366] transition-colors"
                   >
                     <div className="relative aspect-[4/3] bg-[#3B2B20] overflow-hidden">

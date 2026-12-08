@@ -7,6 +7,7 @@ import { GraduationCap, Menu, X } from 'lucide-react';
 import type { SessionUser } from '@/lib/auth/session';
 import { BrandLogo } from './brand-logo';
 import { BotGuiaWidget } from './bot-guia-widget';
+import { DownloadAppButton } from './download-app-button';
 import { SessionInactivityGuard } from './session-inactivity-guard';
 
 const NAV_ITEMS = [
@@ -19,10 +20,12 @@ const NAV_ITEMS = [
 export function PublicShell({
   user,
   isLanding = false,
+  wide = false,
   children,
 }: {
   user: SessionUser | null;
   isLanding?: boolean;
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -36,8 +39,10 @@ export function PublicShell({
     >
       <header
         className={`${
-          isLanding ? 'bg-[#1F1610]/85 backdrop-blur-md' : 'bg-[#241A13]'
-        } sticky top-0 z-30 border-b border-white/10 text-white`}
+          isLanding
+            ? 'fixed top-0 left-0 right-0 bg-[#1B130E]/90'
+            : 'sticky top-0 bg-[#241A13]'
+        } z-30 border-b border-white/10 text-white`}
       >
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <BrandLogo href="/" />
@@ -65,6 +70,7 @@ export function PublicShell({
           </nav>
 
           <div className="hidden md:flex items-center gap-2">
+            <DownloadAppButton variant="dark" />
             {user ? (
               <Link
                 href={
@@ -166,7 +172,11 @@ export function PublicShell({
       {isLanding ? (
         <main className="flex-1 w-full">{children}</main>
       ) : (
-        <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6 sm:py-8">
+        <main
+          className={`flex-1 ${
+            wide ? 'max-w-[1380px]' : 'max-w-6xl'
+          } w-full mx-auto px-4 py-6 sm:py-8`}
+        >
           {children}
         </main>
       )}
@@ -218,12 +228,8 @@ export function PublicShell({
         </div>
       </footer>
 
-      {user && (
-        <>
-          <BotGuiaWidget />
-          <SessionInactivityGuard />
-        </>
-      )}
+      {isLanding && <BotGuiaWidget />}
+      {user && <SessionInactivityGuard />}
     </div>
   );
 }

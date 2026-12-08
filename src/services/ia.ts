@@ -11,11 +11,19 @@ import {
 import type { SessionUser } from '@/lib/auth/session';
 import { ApiError } from '@/lib/errors';
 import {
+  chatIaContextualSchema,
   chatIaSchema,
   idParamSchema,
   parseOrThrow,
   valorarIaSchema,
 } from '@/lib/schemas';
+import {
+  BERKHOF_THEOLOGICAL_FRAMEWORK,
+  buildStrictContextualSystemPrompt,
+  type ContextualMaterialPayload,
+} from '@/lib/berkhof-framework';
+import { obtenerPredicaDetalle } from '@/services/predicas';
+import { obtenerCursoDetalle } from '@/services/cursos';
 import { nowIso, requireAuth, requireRoles } from './_helpers';
 import { extractGoogleDriveFileId, parseAudioSource } from '@/lib/audio';
 
@@ -62,20 +70,35 @@ function scoreTexto(texto: string, keywords: string[]): number {
   return score;
 }
 
+type ChatHistoryTurn = { role: 'user' | 'assistant'; content: string };
+
 async function callExternalLlm(
   systemPrompt: string,
-  userMessage: string
+  userMessage: string,
+  history: ChatHistoryTurn[] = []
 ): Promise<string | null> {
-  const apiKey = process.env.AI_API_KEY?.trim();
+  const apiKey = (
+    process.env.AI_API_KEY ||
+    process.env.GEMINI_API_KEY ||
+    ''
+  ).trim();
   if (!apiKey) return null;
 
   const provider = (process.env.AI_PROVIDER ?? 'gemini').toLowerCase();
   const model = process.env.AI_MODEL ?? 'gemini-2.5-flash';
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
+  const timer = setTimeout(() => controller.abort(), 16000);
 
   try {
     if (provider === 'openai') {
+      const messages = [
+        { role: 'system', content: systemPrompt },
+        ...history.slice(-6).map((h) => ({
+          role: h.role,
+          content: h.content,
+        })),
+        { role: 'user', content: userMessage },
+      ];
       const res = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
         headers: {
@@ -84,11 +107,8 @@ async function callExternalLlm(
         },
         body: JSON.stringify({
           model,
-          temperature: 0.2,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userMessage },
-          ],
+          temperature: 0.15,
+          messages,
         }),
         signal: controller.signal,
       });
@@ -99,15 +119,22 @@ async function callExternalLlm(
       return data.choices?.[0]?.message?.content?.trim() || null;
     }
 
-    // Default: Gemini
+    // Default: Gemini (con prefijo estable de Berkhof + material para implicit context caching)
+    const contents = [
+      ...history.slice(-6).map((h) => ({
+        role: h.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: h.content }],
+      })),
+      { role: 'user', parts: [{ text: userMessage }] },
+    ];
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: 'user', parts: [{ text: userMessage }] }],
-        generationConfig: { temperature: 0.2 },
+        contents,
+        generationConfig: { temperature: 0.15 },
       }),
       signal: controller.signal,
     });
@@ -240,9 +267,12 @@ export async function consultarAsistenteIa(
 
     const systemPrompt = [
       'Eres el Asistente Pedagógico de la Plataforma de Formación Teológica Autodidacta.',
-      'REGLA ESTRICTA (RN-09): Responde EXCLUSIVAMENTE con base en los fragmentos del corpus provistos a continuación.',
+      'REGLA ESTRICTA (RN-09): Responde EXCLUSIVAMENTE con base en los fragmentos del corpus provistos a continuación, interpretados dentro del marco teológico de Louis Berkhof.',
       'Cita explícitamente la fuente (curso/lección o prédica) de donde tomás la respuesta.',
       'Si el contexto no responde la pregunta, indica claramente que el tema no está cubierto en el corpus y sugiere consultar en el foro con un pastor/docente.',
+      '',
+      BERKHOF_THEOLOGICAL_FRAMEWORK,
+      '',
       'CONTEXTO RECUPERADO:',
       contextoTexto,
     ].join('\n');
@@ -285,6 +315,234 @@ export async function consultarAsistenteIa(
       ruta: f.ruta,
     })),
     util: null,
+    fechaHora,
+  };
+}
+
+// Caché en memoria para respuestas contextuales repetidas (TTL 10 min)
+const CONTEXT_REPLY_CACHE_TTL_MS = 10 * 60 * 1000;
+const contextualReplyCache = new Map<
+  string,
+  { respuestaIa: string; outOfScope: boolean; expiresAt: number }
+>();
+
+const META_STUDY_INTENT_RE =
+  /\b(resumen|resumime|resume|idea principal|tema principal|de que trata|de qué trata|puntos clave|aplicacion|aplicación|practica|práctica|pasaje|versiculo|versículo|explicame|explícame|predica|prédica|leccion|lección|curso|modulo|módulo|ensenanza|enseñanza|berkhof|doctrina)\b/i;
+
+function generarRespuestaLocalAcotada(
+  mensaje: string,
+  material: ContextualMaterialPayload
+): { respuestaIa: string; outOfScope: boolean } {
+  const keywords = extraerKeywords(mensaje);
+  const fullNorm = normalizar(
+    `${material.titulo} ${material.subtitulo ?? ''} ${material.contenido}`
+  );
+  const isMetaStudyQuestion = META_STUDY_INTENT_RE.test(mensaje);
+
+  // Evaluar párrafos del material actual
+  const rawParagraphs = material.contenido
+    .replace(/\r\n/g, '\n')
+    .split(/\n{2,}/)
+    .map((p) => p.replace(/^#+\s+|^\[(INTRODUCCI[ÓO]N|ORACI[ÓO]N|CONTEXTO|EJEMPLO|PR[ÁA]CTICA|APLICACI[ÓO]N|CONCLUSI[ÓO]N)\]\s*/gim, '').trim())
+    .filter((p) => p.length > 25);
+
+  const scored = rawParagraphs
+    .map((p) => ({ text: p, score: scoreTexto(p, keywords) }))
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  const directMatchCount = keywords.filter((kw) => fullNorm.includes(kw)).length;
+  const onTopic =
+    scored.length > 0 ||
+    directMatchCount > 0 ||
+    (isMetaStudyQuestion && rawParagraphs.length > 0);
+
+  if (!onTopic) {
+    return {
+      outOfScope: true,
+      respuestaIa: `Solo puedo ayudarte con preguntas sobre el material que estás estudiando ahora («${material.titulo}»), siempre dentro del marco doctrinal de Louis Berkhof. Si tenés una duda sobre esta enseñanza, sus pasajes bíblicos o su aplicación práctica, ¡con gusto la vemos juntos!`,
+    };
+  }
+
+  const destacados =
+    scored.length > 0
+      ? scored.slice(0, 2).map((s) => s.text)
+      : rawParagraphs.slice(0, 2);
+
+  const cuerpo = destacados
+    .map((frag) => `• ${frag.slice(0, 340).trim()}${frag.length > 340 ? '…' : ''}`)
+    .join('\n\n');
+
+  return {
+    outOfScope: false,
+    respuestaIa: `Sobre «${material.titulo}» (en armonía con la Teología Sistemática de Louis Berkhof):\n\n${cuerpo}\n\nSi querés profundizar en algún punto, versículo o aplicación concreta de este mismo contenido, escribime tu pregunta aquí.`,
+  };
+}
+
+/**
+ * Chat IA contextual embebido en Prédicas, Cursos y Lecciones.
+ * Envía SIEMPRE el marco teológico de Louis Berkhof + el material exacto en estudio,
+ * restringe estrictamente las respuestas al tema actual y trabaja con caché por contexto.
+ */
+export async function consultarAsistenteContextual(
+  user: SessionUser | null,
+  input: unknown
+) {
+  const data = parseOrThrow(chatIaContextualSchema, input);
+
+  let material: ContextualMaterialPayload;
+  let contextKey: string;
+  let resolvedCursoId: number | null = data.cursoId ?? null;
+  let resolvedLeccionId: number | null = data.leccionId ?? null;
+  let resolvedPredicaId: number | null = data.predicaId ?? null;
+
+  if (data.tipo === 'predica') {
+    if (!data.predicaId) {
+      throw new ApiError(422, 'VALIDACION', 'Falta el identificador de la prédica.');
+    }
+    const predica = await obtenerPredicaDetalle(data.predicaId);
+    resolvedPredicaId = predica.id;
+    contextKey = `predica:${predica.id}`;
+    material = {
+      tipo: 'predica',
+      titulo: predica.titulo,
+      subtitulo: `Predicador: ${predica.predicador} · Pasaje bíblico: ${predica.pasajeBiblico} · Fecha: ${predica.fechaPredica}`,
+      contenido: predica.textoTranscripcion,
+    };
+  } else {
+    if (!data.cursoId) {
+      throw new ApiError(422, 'VALIDACION', 'Falta el identificador del curso.');
+    }
+    const curso = await obtenerCursoDetalle(user, data.cursoId);
+    resolvedCursoId = curso.id;
+
+    if (data.tipo === 'leccion' && data.leccionId) {
+      let leccionEncontrada: {
+        id: number;
+        titulo: string;
+        contenidoTexto: string;
+        moduloTitulo: string;
+      } | null = null;
+      for (const m of curso.modulos) {
+        const l = m.lecciones.find((item) => item.id === data.leccionId);
+        if (l) {
+          leccionEncontrada = {
+            id: l.id,
+            titulo: l.titulo,
+            contenidoTexto: l.contenidoTexto,
+            moduloTitulo: m.titulo,
+          };
+          break;
+        }
+      }
+      if (!leccionEncontrada) {
+        throw new ApiError(404, 'NO_ENCONTRADO', 'Lección no encontrada.');
+      }
+      resolvedLeccionId = leccionEncontrada.id;
+      contextKey = `curso:${curso.id}:leccion:${leccionEncontrada.id}`;
+      material = {
+        tipo: 'leccion',
+        titulo: `${curso.titulo} — ${leccionEncontrada.titulo}`,
+        subtitulo: `Docente: ${curso.profesor} · Módulo: ${leccionEncontrada.moduloTitulo}`,
+        contenido: `Descripción del curso: ${curso.descripcion}\n\nContenido de la lección «${leccionEncontrada.titulo}»:\n${leccionEncontrada.contenidoTexto}`,
+      };
+    } else {
+      contextKey = `curso:${curso.id}`;
+      const temario = curso.modulos
+        .map((m, idx) => {
+          const lecsTxt = m.lecciones
+            .map(
+              (l, j) =>
+                `  ${idx + 1}.${j + 1} ${l.titulo}: ${l.contenidoTexto.slice(0, 900)}`
+            )
+            .join('\n');
+          return `Módulo ${idx + 1}: ${m.titulo}\n${lecsTxt}`;
+        })
+        .join('\n\n');
+      material = {
+        tipo: 'curso',
+        titulo: curso.titulo,
+        subtitulo: `Docente: ${curso.profesor}`,
+        contenido: `Descripción general del curso:\n${curso.descripcion}\n\nTemario y contenidos:\n${temario}`,
+      };
+    }
+  }
+
+  const historial = data.historial ?? [];
+  const normMsg = normalizar(data.mensaje).trim();
+  const cacheKey = `${contextKey}::${normMsg}`;
+  const now = Date.now();
+
+  // Si es una pregunta sin historial previo o repetida exacta, devolver desde caché del servidor
+  if (historial.length === 0) {
+    const cached = contextualReplyCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      return {
+        contextKey,
+        tituloContexto: material.titulo,
+        respuestaIa: cached.respuestaIa,
+        outOfScope: cached.outOfScope,
+        marcoBerkhof: 'Louis Berkhof · Teología Sistemática',
+        fromCache: true,
+        fechaHora: nowIso(),
+      };
+    }
+  }
+
+  const systemPrompt = buildStrictContextualSystemPrompt(material);
+  const llmReply = await callExternalLlm(systemPrompt, data.mensaje, historial);
+
+  let respuestaIa: string;
+  let outOfScope = false;
+
+  if (llmReply) {
+    respuestaIa = llmReply;
+    outOfScope = /solo puedo ayudarte con preguntas sobre el material/i.test(
+      llmReply
+    );
+  } else {
+    const local = generarRespuestaLocalAcotada(data.mensaje, material);
+    respuestaIa = local.respuestaIa;
+    outOfScope = local.outOfScope;
+  }
+
+  if (historial.length === 0) {
+    if (contextualReplyCache.size > 300) {
+      contextualReplyCache.clear();
+    }
+    contextualReplyCache.set(cacheKey, {
+      respuestaIa,
+      outOfScope,
+      expiresAt: now + CONTEXT_REPLY_CACHE_TTL_MS,
+    });
+  }
+
+  const fechaHora = nowIso();
+
+  // Registrar interacción en segundo plano sin bloquear la respuesta si hay usuario autenticado
+  if (user) {
+    void db
+      .insert(interaccionesChatIa)
+      .values({
+        idUsuario: user.id,
+        idCurso: resolvedCursoId,
+        idLeccion: resolvedLeccionId,
+        idPredica: resolvedPredicaId,
+        mensajeUsuario: data.mensaje,
+        respuestaIa,
+        util: null,
+        fechaHora,
+      })
+      .catch(() => {});
+  }
+
+  return {
+    contextKey,
+    tituloContexto: material.titulo,
+    respuestaIa,
+    outOfScope,
+    marcoBerkhof: 'Louis Berkhof · Teología Sistemática',
+    fromCache: false,
     fechaHora,
   };
 }

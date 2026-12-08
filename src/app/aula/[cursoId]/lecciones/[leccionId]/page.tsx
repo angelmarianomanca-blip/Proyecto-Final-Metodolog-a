@@ -25,20 +25,23 @@ export default async function AulaLeccionPage({
     throw err;
   }
 
-  const inscripcion = await obtenerMiInscripcionPorCurso(user, curso.id);
+  const allLecciones = curso.modulos.flatMap((m) => m.lecciones);
+  const inscripcion = await obtenerMiInscripcionPorCurso(
+    user,
+    curso.id,
+    allLecciones.map((l) => l.id)
+  );
   if (!inscripcion) {
     redirect(`/cursos/${curso.id}`);
   }
 
   const lid = Number(leccionId);
-  const leccionActual = curso.modulos
-    .flatMap((m) => m.lecciones)
-    .find((l) => l.id === lid);
+  const leccionActual = allLecciones.find((l) => l.id === lid);
 
   if (!leccionActual) notFound();
 
   return (
-    <CampusShell user={user}>
+    <CampusShell user={user} wide>
       <AulaLeccionClient
         curso={curso}
         leccionActual={leccionActual}

@@ -138,50 +138,83 @@ export async function listarMisInscripciones(user: SessionUser | null) {
     .where(eq(inscripciones.idUsuario, authed.id))
     .orderBy(desc(inscripciones.idInscripcion));
 
-  const enriched = await Promise.all(
-    rows.map(async (r) => {
-      const activas = await db
-        .select({ idLeccion: lecciones.idLeccion })
-        .from(lecciones)
-        .innerJoin(modulos, eq(lecciones.idModulo, modulos.idModulo))
-        .where(and(eq(modulos.idCurso, r.cursoId), eq(lecciones.activo, true)));
+  if (rows.length === 0) {
+    return { data: [] };
+  }
 
-      const activeIds = activas.map((a) => a.idLeccion);
-      let completadas = 0;
-      if (activeIds.length > 0) {
-        const progs = await db
-          .select({ completada: progresoLecciones.completada })
-          .from(progresoLecciones)
-          .where(
-            and(
-              eq(progresoLecciones.idInscripcion, r.id),
-              inArray(progresoLecciones.idLeccion, activeIds)
-            )
-          );
-        completadas = progs.filter((p) => p.completada).length;
+  const cursoIds = [...new Set(rows.map((r) => r.cursoId))];
+  const inscripcionIds = rows.map((r) => r.id);
+
+  const [allActiveLecs, allProgs] = await Promise.all([
+    db
+      .select({
+        idCurso: modulos.idCurso,
+        idLeccion: lecciones.idLeccion,
+      })
+      .from(lecciones)
+      .innerJoin(modulos, eq(lecciones.idModulo, modulos.idModulo))
+      .where(
+        and(inArray(modulos.idCurso, cursoIds), eq(lecciones.activo, true))
+      ),
+    db
+      .select({
+        idInscripcion: progresoLecciones.idInscripcion,
+        idLeccion: progresoLecciones.idLeccion,
+        completada: progresoLecciones.completada,
+      })
+      .from(progresoLecciones)
+      .where(inArray(progresoLecciones.idInscripcion, inscripcionIds)),
+  ]);
+
+  const activeByCurso = new Map<number, Set<number>>();
+  for (const l of allActiveLecs) {
+    let set = activeByCurso.get(l.idCurso);
+    if (!set) {
+      set = new Set<number>();
+      activeByCurso.set(l.idCurso, set);
+    }
+    set.add(l.idLeccion);
+  }
+
+  const completedByIns = new Map<number, Set<number>>();
+  for (const p of allProgs) {
+    if (!p.completada) continue;
+    let set = completedByIns.get(p.idInscripcion);
+    if (!set) {
+      set = new Set<number>();
+      completedByIns.set(p.idInscripcion, set);
+    }
+    set.add(p.idLeccion);
+  }
+
+  const enriched = rows.map((r) => {
+    const activeSet = activeByCurso.get(r.cursoId);
+    const totalLecciones = activeSet?.size ?? 0;
+    const compSet = completedByIns.get(r.id);
+    let completadas = 0;
+    if (activeSet && compSet) {
+      for (const lid of compSet) {
+        if (activeSet.has(lid)) completadas++;
       }
+    }
+    const porcentajeAvance =
+      totalLecciones > 0 ? Math.round((completadas / totalLecciones) * 100) : 0;
 
-      const porcentajeAvance =
-        activeIds.length > 0
-          ? Math.round((completadas / activeIds.length) * 100)
-          : 0;
-
-      return {
-        id: r.id,
-        cursoId: r.cursoId,
-        estado: r.estado as EstadoInscripcion,
-        fechaInscripcion: r.fechaInscripcion,
-        fechaFinalizacion: r.fechaFinalizacion,
-        codigoCertificado: r.codigoCertificado,
-        cursoTitulo: r.cursoTitulo,
-        cursoDescripcion: r.cursoDescripcion,
-        profesor: `${r.profesorNombre} ${r.profesorApellido}`,
-        totalLecciones: activeIds.length,
-        leccionesCompletadas: completadas,
-        porcentajeAvance,
-      };
-    })
-  );
+    return {
+      id: r.id,
+      cursoId: r.cursoId,
+      estado: r.estado as EstadoInscripcion,
+      fechaInscripcion: r.fechaInscripcion,
+      fechaFinalizacion: r.fechaFinalizacion,
+      codigoCertificado: r.codigoCertificado,
+      cursoTitulo: r.cursoTitulo,
+      cursoDescripcion: r.cursoDescripcion,
+      profesor: `${r.profesorNombre} ${r.profesorApellido}`,
+      totalLecciones,
+      leccionesCompletadas: completadas,
+      porcentajeAvance,
+    };
+  });
 
   return { data: enriched };
 }
@@ -306,7 +339,8 @@ export async function obtenerInscripcionDetalle(
  */
 export async function obtenerMiInscripcionPorCurso(
   user: SessionUser | null,
-  rawCursoId: unknown
+  rawCursoId: unknown,
+  preloadedLeccionIds?: number[]
 ) {
   const authed = requireAuth(user);
   const cursoId = parseOrThrow(idParamSchema, rawCursoId);
@@ -323,35 +357,51 @@ export async function obtenerMiInscripcionPorCurso(
     .limit(1);
 
   if (!rows[0]) return null;
-  return buildInscripcionPorCurso(rows[0]);
+  return buildInscripcionPorCurso(rows[0], preloadedLeccionIds);
 }
 
-async function buildInscripcionPorCurso(ins: typeof inscripciones.$inferSelect) {
-  const mods = await db
-    .select()
-    .from(modulos)
-    .where(eq(modulos.idCurso, ins.idCurso))
-    .orderBy(asc(modulos.ordenSecuencia), asc(modulos.idModulo));
+async function buildInscripcionPorCurso(
+  ins: typeof inscripciones.$inferSelect,
+  preloadedLeccionIds?: number[]
+) {
+  let leccionIds: number[];
+  let progs: Array<typeof progresoLecciones.$inferSelect>;
 
-  const modIds = mods.map((m) => m.idModulo);
-  const lecs =
-    modIds.length > 0
-      ? await db
-          .select()
-          .from(lecciones)
-          .where(and(inArray(lecciones.idModulo, modIds), eq(lecciones.activo, true)))
-          .orderBy(asc(lecciones.ordenSecuencia), asc(lecciones.idLeccion))
-      : [];
-
-  const progs = await db
-    .select()
-    .from(progresoLecciones)
-    .where(eq(progresoLecciones.idInscripcion, ins.idInscripcion));
+  if (preloadedLeccionIds) {
+    leccionIds = preloadedLeccionIds;
+    progs = await db
+      .select()
+      .from(progresoLecciones)
+      .where(eq(progresoLecciones.idInscripcion, ins.idInscripcion));
+  } else {
+    const [lecs, fetchedProgs] = await Promise.all([
+      db
+        .select({ idLeccion: lecciones.idLeccion })
+        .from(lecciones)
+        .innerJoin(modulos, eq(lecciones.idModulo, modulos.idModulo))
+        .where(and(eq(modulos.idCurso, ins.idCurso), eq(lecciones.activo, true)))
+        .orderBy(
+          asc(modulos.ordenSecuencia),
+          asc(lecciones.ordenSecuencia),
+          asc(lecciones.idLeccion)
+        ),
+      db
+        .select()
+        .from(progresoLecciones)
+        .where(eq(progresoLecciones.idInscripcion, ins.idInscripcion)),
+    ]);
+    leccionIds = lecs.map((l) => l.idLeccion);
+    progs = fetchedProgs;
+  }
 
   const progMap = new Map(progs.map((p) => [p.idLeccion, p]));
-  const completadas = lecs.filter((l) => progMap.get(l.idLeccion)?.completada).length;
+  const completadas = leccionIds.filter(
+    (lid) => progMap.get(lid)?.completada
+  ).length;
   const porcentajeAvance =
-    lecs.length > 0 ? Math.round((completadas / lecs.length) * 100) : 0;
+    leccionIds.length > 0
+      ? Math.round((completadas / leccionIds.length) * 100)
+      : 0;
 
   return {
     id: ins.idInscripcion,
@@ -361,12 +411,12 @@ async function buildInscripcionPorCurso(ins: typeof inscripciones.$inferSelect) 
     fechaFinalizacion: ins.fechaFinalizacion,
     codigoCertificado: ins.codigoCertificado,
     porcentajeAvance,
-    totalLecciones: lecs.length,
+    totalLecciones: leccionIds.length,
     leccionesCompletadas: completadas,
-    progreso: lecs.map((l) => {
-      const p = progMap.get(l.idLeccion);
+    progreso: leccionIds.map((lid) => {
+      const p = progMap.get(lid);
       return {
-        leccionId: l.idLeccion,
+        leccionId: lid,
         completada: p?.completada ?? false,
         segundoActual: p?.segundoActual ?? 0,
         fechaCompletado: p?.fechaCompletado ?? null,

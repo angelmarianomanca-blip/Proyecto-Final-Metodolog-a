@@ -76,55 +76,94 @@ export async function obtenerDatosTablero(
       .from(consultasForo),
   ]);
 
-  // Calcular avance por curso publicado
-  const avancePorCurso = await Promise.all(
-    cursosPubRows.map(async (c) => {
-      const insCurso = allInscripciones.filter((i) => i.idCurso === c.id);
-      const activas = await db
-        .select({ idLeccion: lecciones.idLeccion })
-        .from(lecciones)
-        .innerJoin(modulos, eq(lecciones.idModulo, modulos.idModulo))
-        .where(and(eq(modulos.idCurso, c.id), eq(lecciones.activo, true)));
+  // Calcular avance por curso publicado sin consultas N+1
+  const cursoIdsPub = cursosPubRows.map((c) => c.id);
+  const allInsIds = allInscripciones.map((i) => i.idInscripcion);
 
-      const activeIds = activas.map((a) => a.idLeccion);
-      let sumaPct = 0;
-
-      if (insCurso.length > 0 && activeIds.length > 0) {
-        const insIds = insCurso.map((i) => i.idInscripcion);
-        const progs = await db
+  const [allActiveLecs, allProgs] = await Promise.all([
+    cursoIdsPub.length > 0
+      ? db
+          .select({
+            idCurso: modulos.idCurso,
+            idLeccion: lecciones.idLeccion,
+          })
+          .from(lecciones)
+          .innerJoin(modulos, eq(lecciones.idModulo, modulos.idModulo))
+          .where(
+            and(
+              inArray(modulos.idCurso, cursoIdsPub),
+              eq(lecciones.activo, true)
+            )
+          )
+      : Promise.resolve([]),
+    allInsIds.length > 0
+      ? db
           .select({
             idInscripcion: progresoLecciones.idInscripcion,
+            idLeccion: progresoLecciones.idLeccion,
             completada: progresoLecciones.completada,
           })
           .from(progresoLecciones)
           .where(
             and(
-              inArray(progresoLecciones.idInscripcion, insIds),
-              inArray(progresoLecciones.idLeccion, activeIds)
+              inArray(progresoLecciones.idInscripcion, allInsIds),
+              eq(progresoLecciones.completada, true)
             )
-          );
+          )
+      : Promise.resolve([]),
+  ]);
 
-        for (const ins of insCurso) {
-          const comp = progs.filter(
-            (p) => p.idInscripcion === ins.idInscripcion && p.completada
-          ).length;
-          sumaPct += Math.round((comp / activeIds.length) * 100);
+  const activeByCurso = new Map<number, Set<number>>();
+  for (const l of allActiveLecs) {
+    let set = activeByCurso.get(l.idCurso);
+    if (!set) {
+      set = new Set<number>();
+      activeByCurso.set(l.idCurso, set);
+    }
+    set.add(l.idLeccion);
+  }
+
+  const completedByIns = new Map<number, Set<number>>();
+  for (const p of allProgs) {
+    let set = completedByIns.get(p.idInscripcion);
+    if (!set) {
+      set = new Set<number>();
+      completedByIns.set(p.idInscripcion, set);
+    }
+    set.add(p.idLeccion);
+  }
+
+  const avancePorCurso = cursosPubRows.map((c) => {
+    const insCurso = allInscripciones.filter((i) => i.idCurso === c.id);
+    const activeSet = activeByCurso.get(c.id);
+    const totalActivas = activeSet?.size ?? 0;
+    let sumaPct = 0;
+
+    if (insCurso.length > 0 && totalActivas > 0 && activeSet) {
+      for (const ins of insCurso) {
+        const compSet = completedByIns.get(ins.idInscripcion);
+        let comp = 0;
+        if (compSet) {
+          for (const lid of compSet) {
+            if (activeSet.has(lid)) comp++;
+          }
         }
+        sumaPct += Math.round((comp / totalActivas) * 100);
       }
+    }
 
-      const finalizados = insCurso.filter((i) => i.estado === 'finalizado').length;
-      const porcentajePromedio =
-        insCurso.length > 0 ? Math.round(sumaPct / insCurso.length) : 0;
+    const finalizados = insCurso.filter((i) => i.estado === 'finalizado').length;
+    const porcentajePromedio =
+      insCurso.length > 0 ? Math.round(sumaPct / insCurso.length) : 0;
 
-      return {
-        cursoId: c.id,
-        titulo: c.titulo,
-        inscriptos: insCurso.length,
-        finalizados,
-        porcentajePromedio,
-      };
-    })
-  );
+    return {
+      cursoId: c.id,
+      titulo: c.titulo,
+      inscriptos: insCurso.length,
+      finalizados,
+      porcentajePromedio,
+    };
+  });
 
   const tasaAvancePromedio =
     avancePorCurso.length > 0

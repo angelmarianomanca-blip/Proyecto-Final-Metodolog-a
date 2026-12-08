@@ -18,6 +18,10 @@
   --gold-accent: #D4A366;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   background-color: var(--background);
   color: var(--foreground);
@@ -33,52 +37,82 @@ body {
   font-family: Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif;
 }
 
+/* Animación GPU-only suave y placentera al scrollear */
 .scroll-grow {
-  transition: transform 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 460ms ease, box-shadow 460ms ease;
-  transform-origin: center center;
+  transition:
+    transform 760ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 700ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.scroll-grow[data-reveal="hidden"] {
+  opacity: 0;
+  transform: translate3d(0, 38px, 0) scale(0.985);
   will-change: transform, opacity;
 }
 
-@keyframes spinBorder {
-  0% { transform: translate(-50%, -50%) rotate(0deg); }
-  100% { transform: translate(-50%, -50%) rotate(360deg); }
+.scroll-grow[data-reveal="visible"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
 }
 
-@keyframes sheenSweep {
-  0% { transform: translateX(-140%) skewX(-22deg); opacity: 0; }
-  15% { opacity: 0.75; }
-  45% { transform: translateX(220%) skewX(-22deg); opacity: 0; }
-  100% { transform: translateX(220%) skewX(-22deg); opacity: 0; }
+/* Entrada sutil del hero al cargar */
+@keyframes heroFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
-@keyframes auraBreathe {
-  0%, 100% { opacity: 0.45; transform: scale(0.98); }
-  50% { opacity: 0.85; transform: scale(1.04); }
+.hero-enter {
+  animation: heroFadeUp 780ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-@keyframes titleShimmer {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
+@keyframes gentleFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(0, 6px, 0);
+    opacity: 1;
+  }
 }
 
-.brand-title-gradient {
-  background: linear-gradient(100deg, #FAF7F1 0%, #F7E3BA 42%, #D4A366 65%, #FAF7F1 100%);
-  background-size: 200% auto;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: titleShimmer 7s ease-in-out infinite;
+.scroll-cue-float {
+  animation: gentleFloat 2.4s ease-in-out infinite;
 }
 
-.btn-hero-aura {
-  animation: auraBreathe 3.2s ease-in-out infinite;
+/* Barra superior instantánea de progreso de navegación */
+@keyframes navProgress {
+  0% {
+    transform: translateX(-100%) scaleX(0.35);
+  }
+  55% {
+    transform: translateX(15%) scaleX(0.65);
+  }
+  100% {
+    transform: translateX(100%) scaleX(0.2);
+  }
 }
 
-.btn-hero-ring {
-  animation: spinBorder 3.8s linear infinite;
+.nav-progress-bar {
+  animation: navProgress 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-.btn-hero-sheen {
-  animation: sheenSweep 3.6s ease-in-out infinite;
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .scroll-grow,
+  .hero-enter,
+  .scroll-cue-float {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }

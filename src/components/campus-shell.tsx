@@ -24,20 +24,21 @@ import { toast } from 'sonner';
 import type { SessionUser } from '@/lib/auth/session';
 import { LABELS_ROL, SESSION_LAST_ACTIVITY_KEY } from '@/lib/constants';
 import { BrandLogo } from './brand-logo';
-import { BotGuiaWidget } from './bot-guia-widget';
+import { DownloadAppButton } from './download-app-button';
 import { SessionInactivityGuard } from './session-inactivity-guard';
 
 export function CampusShell({
   user,
+  wide = false,
   children,
 }: {
   user: SessionUser;
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
-  const [botOpen, setBotOpen] = React.useState(false);
 
   const sections = [
     {
@@ -207,6 +208,7 @@ export function CampusShell({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <DownloadAppButton variant="light" />
             <Link
               href="/asistente"
               className="px-3 py-1.5 rounded-full bg-[#F8EFE2] text-[#7C4F1D] border border-[#E4CCA8] text-xs font-semibold flex items-center gap-1.5 hover:bg-[#F1E2CA]"
@@ -215,26 +217,18 @@ export function CampusShell({
               <span className="hidden sm:inline">Asistente IA</span>
               <span className="sm:hidden">IA</span>
             </Link>
-            <button
-              type="button"
-              onClick={() => setBotOpen(true)}
-              className="px-3 py-1.5 rounded-full border border-[#D6CBB8] text-xs font-medium text-[#241A13] flex items-center gap-1 hover:bg-[#FAF7F1] cursor-pointer"
-            >
-              <HelpCircle className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Bot Guía</span>
-            </button>
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-5xl w-full mx-auto">
+        <main
+          className={`flex-1 p-4 sm:p-6 ${
+            wide ? 'max-w-[1380px]' : 'max-w-5xl'
+          } w-full mx-auto`}
+        >
           {children}
         </main>
       </div>
 
-      <BotGuiaWidget
-        externalOpen={botOpen}
-        onExternalClose={() => setBotOpen(false)}
-      />
       <SessionInactivityGuard />
     </div>
   );

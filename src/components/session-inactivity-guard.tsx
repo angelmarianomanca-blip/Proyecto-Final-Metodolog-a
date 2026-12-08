@@ -9,23 +9,21 @@ import {
   SESSION_LAST_ACTIVITY_KEY,
 } from '@/lib/constants';
 
+// Solo eventos intencionales (sin mousemove para no saturar el hilo principal)
 const ACTIVITY_EVENTS: Array<keyof WindowEventMap> = [
-  'mousemove',
-  'mousedown',
-  'keydown',
-  'scroll',
-  'touchstart',
-  'click',
   'pointerdown',
+  'keydown',
+  'touchstart',
 ];
 
-const ACTIVITY_THROTTLE_MS = 10_000;
-const CHECK_INTERVAL_MS = 15_000;
+const WRITE_THROTTLE_MS = 30_000;
+const CHECK_INTERVAL_MS = 30_000;
 
 export function SessionInactivityGuard() {
   const router = useRouter();
   const loggingOutRef = React.useRef(false);
-  const lastWriteRef = React.useRef(0);
+  const lastActivityRef = React.useRef<number>(Date.now());
+  const lastWriteRef = React.useRef<number>(0);
 
   React.useEffect(() => {
     const readLastActivity = (): number | null => {
@@ -40,6 +38,7 @@ export function SessionInactivityGuard() {
     };
 
     const writeLastActivity = (now: number) => {
+      lastActivityRef.current = now;
       lastWriteRef.current = now;
       try {
         window.localStorage.setItem(SESSION_LAST_ACTIVITY_KEY, String(now));
@@ -70,27 +69,28 @@ export function SessionInactivityGuard() {
 
     const checkInactivity = () => {
       if (loggingOutRef.current) return;
-      const last = readLastActivity();
+      const stored = readLastActivity();
       const now = Date.now();
-      if (last === null) {
+      const latest = Math.max(stored ?? 0, lastActivityRef.current);
+      if (stored === null) {
         writeLastActivity(now);
         return;
       }
-      if (now - last >= SESSION_INACTIVITY_MS) {
+      if (now - latest >= SESSION_INACTIVITY_MS) {
         void triggerAutoLogout();
       }
     };
 
+    // Actualización puramente en memoria (O(1), 0 I/O síncrono) con sync esporádico
     const handleActivity = () => {
       if (loggingOutRef.current) return;
       const now = Date.now();
-      // Verificar primero si ya expiró antes de refrescar (ej. PC suspendida)
-      const last = readLastActivity();
-      if (last !== null && now - last >= SESSION_INACTIVITY_MS) {
-        void triggerAutoLogout();
+      if (now - lastActivityRef.current >= SESSION_INACTIVITY_MS) {
+        checkInactivity();
         return;
       }
-      if (now - lastWriteRef.current >= ACTIVITY_THROTTLE_MS) {
+      lastActivityRef.current = now;
+      if (now - lastWriteRef.current >= WRITE_THROTTLE_MS) {
         writeLastActivity(now);
       }
     };
@@ -101,7 +101,6 @@ export function SessionInactivityGuard() {
       }
     };
 
-    // Comprobación inicial al montar
     checkInactivity();
 
     for (const evt of ACTIVITY_EVENTS) {

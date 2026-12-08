@@ -267,6 +267,23 @@ export const chatIaSchema = z.object({
   predicaId: z.number().int().positive().nullable().optional(),
 });
 
+export const chatIaContextualSchema = z.object({
+  mensaje: z.string().trim().min(2, 'Escribí tu consulta.').max(1200),
+  tipo: z.enum(['predica', 'curso', 'leccion']),
+  predicaId: z.number().int().positive().nullable().optional(),
+  cursoId: z.number().int().positive().nullable().optional(),
+  leccionId: z.number().int().positive().nullable().optional(),
+  historial: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string().trim().min(1).max(2000),
+      })
+    )
+    .max(10)
+    .optional(),
+});
+
 export const valorarIaSchema = z.strictObject({
   util: z.boolean(),
 });

@@ -11,11 +11,9 @@ import {
   parseOrThrow,
 } from '@/lib/schemas';
 import { nowIso, requireRoles } from './_helpers';
+import { cachedQuery, safeRevalidateTag } from '@/lib/cache';
 
-/**
- * RF-19, CA-07: Lista los bloques públicos de doctrina e información institucional.
- */
-export async function listarInformacionInstitucional() {
+async function listarInformacionInstitucionalDb() {
   const rows = await db
     .select({
       id: informacionInstitucional.idInformacion,
@@ -45,6 +43,19 @@ export async function listarInformacionInstitucional() {
   };
 }
 
+const listarInformacionInstitucionalCached = cachedQuery(
+  listarInformacionInstitucionalDb,
+  ['institucional-lista'],
+  { revalidate: 120, tags: ['institucional'] }
+);
+
+/**
+ * RF-19, CA-07: Lista los bloques públicos de doctrina e información institucional.
+ */
+export async function listarInformacionInstitucional() {
+  return listarInformacionInstitucionalCached();
+}
+
 /**
  * RF-18: Crea un bloque tipificado de doctrina o información institucional (solo Administrador).
  */
@@ -66,6 +77,7 @@ export async function crearInformacionInstitucional(
     })
     .returning();
 
+  safeRevalidateTag('institucional');
   return {
     id: inserted[0].idInformacion,
     titulo: inserted[0].titulo,
@@ -110,6 +122,7 @@ export async function editarInformacionInstitucional(
     .where(eq(informacionInstitucional.idInformacion, id))
     .returning();
 
+  safeRevalidateTag('institucional');
   return {
     id: updated[0].idInformacion,
     titulo: updated[0].titulo,

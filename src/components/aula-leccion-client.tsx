@@ -2,9 +2,9 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
   Award,
+  BookOpen,
   Check,
   Download,
   FileText,
@@ -14,7 +14,14 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatSegundos, toVideoEmbedUrl } from '@/lib/format';
+import { splitIntoReadableLines } from '@/lib/audiobook';
 import { Button } from '@/components/ui/button';
+import { ContextualAiChat } from '@/components/contextual-ai-chat';
+import {
+  AudiobookBar,
+  AudiobookLine,
+  useAudiobookReader,
+} from '@/components/audiobook-controls';
 
 export function AulaLeccionClient({
   curso,
@@ -24,6 +31,7 @@ export function AulaLeccionClient({
   curso: {
     id: number;
     titulo: string;
+    profesor?: string;
     modulos: Array<{
       id: number;
       titulo: string;
@@ -55,7 +63,6 @@ export function AulaLeccionClient({
     }>;
   };
 }) {
-  const router = useRouter();
   const currentProg = inscripcion.progreso.find(
     (p) => p.leccionId === leccionActual.id
   );
@@ -70,14 +77,62 @@ export function AulaLeccionClient({
   );
   const [estadoIns, setEstadoIns] = React.useState(inscripcion.estado);
   const [saving, setSaving] = React.useState(false);
+  const [rightTab, setRightTab] = React.useState<'ia' | 'temario'>('ia');
 
-  const progMap = new Map(inscripcion.progreso.map((p) => [p.leccionId, p]));
-  const embedUrl = toVideoEmbedUrl(leccionActual.enlaceVideo);
+  // Sincronizar cuando el usuario navega a otra lección
+  React.useEffect(() => {
+    const p = inscripcion.progreso.find(
+      (item) => item.leccionId === leccionActual.id
+    );
+    setCompletada(p?.completada ?? false);
+    setSegundoActual(p?.segundoActual ?? 0);
+    setPorcentaje(inscripcion.porcentajeAvance);
+    setEstadoIns(inscripcion.estado);
+  }, [leccionActual.id, inscripcion]);
+
+  const progMap = React.useMemo(
+    () => new Map(inscripcion.progreso.map((p) => [p.leccionId, p])),
+    [inscripcion.progreso]
+  );
+  const embedUrl = React.useMemo(
+    () => toVideoEmbedUrl(leccionActual.enlaceVideo),
+    [leccionActual.enlaceVideo]
+  );
+
+  // Dividir contenido de la lección en párrafos y renglones para el modo audiolibro
+  const lessonParagraphs = React.useMemo(() => {
+    const rawParas = leccionActual.contenidoTexto
+      .replace(/\r\n/g, '\n')
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    let cursor = 0;
+    const paragraphs = rawParas.map((p) => {
+      const lines = splitIntoReadableLines(p).map((text) => ({
+        index: cursor++,
+        text,
+      }));
+      return lines;
+    });
+    const flatSegments = paragraphs.flatMap((p) => p.map((l) => l.text));
+    return { paragraphs, flatSegments };
+  }, [leccionActual.contenidoTexto]);
+
+  const audiobook = useAudiobookReader(lessonParagraphs.flatSegments);
 
   const saveProgress = async (payload: {
     completada?: boolean;
     segundoActual?: number;
   }) => {
+    const prevCompletada = completada;
+    const prevSegundo = segundoActual;
+
+    // Actualización optimista inmediata para respuesta instantánea al clic
+    if (payload.completada !== undefined) setCompletada(payload.completada);
+    if (payload.segundoActual !== undefined)
+      setSegundoActual(payload.segundoActual);
+
     setSaving(true);
     try {
       const res = await fetch(
@@ -90,6 +145,8 @@ export function AulaLeccionClient({
       );
       const data = await res.json();
       if (!res.ok) {
+        setCompletada(prevCompletada);
+        setSegundoActual(prevSegundo);
         toast.error(data.error?.message ?? 'Error al guardar progreso.');
         return;
       }
@@ -104,7 +161,10 @@ export function AulaLeccionClient({
       } else {
         toast.success(`Avance guardado (${data.porcentajeAvance}%).`);
       }
-      router.refresh();
+    } catch {
+      setCompletada(prevCompletada);
+      setSegundoActual(prevSegundo);
+      toast.error('No se pudo guardar tu progreso.');
     } finally {
       setSaving(false);
     }
@@ -127,7 +187,7 @@ export function AulaLeccionClient({
         <div className="flex items-center gap-3">
           <div className="w-32 h-2 rounded-full bg-white/20 overflow-hidden">
             <div
-              className="h-full bg-[#D4A366] transition-all"
+              className="h-full bg-[#D4A366] transition-all duration-300"
               style={{ width: `${porcentaje}%` }}
             />
           </div>
@@ -143,8 +203,8 @@ export function AulaLeccionClient({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-8 space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-8 space-y-5 min-w-0">
           {embedUrl ? (
             <div className="bg-[#1C140E] rounded-2xl overflow-hidden border border-[#E3DACB] space-y-0">
               <div className="aspect-video w-full">
@@ -152,6 +212,7 @@ export function AulaLeccionClient({
                   src={`${embedUrl}?start=${segundoActual}`}
                   title={leccionActual.titulo}
                   className="w-full h-full"
+                  loading="lazy"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
                 />
@@ -218,8 +279,27 @@ export function AulaLeccionClient({
               </Button>
             </div>
 
-            <div className="font-serif-editorial text-base leading-loose text-[#2D221A] whitespace-pre-line">
-              {leccionActual.contenidoTexto}
+            <AudiobookBar reader={audiobook} label="Audiolibro de la Lección" />
+
+            <div className="font-serif-editorial text-base leading-loose text-[#2D221A] space-y-4">
+              {lessonParagraphs.paragraphs.map((lines, pIdx) => (
+                <p key={pIdx}>
+                  {lines.map((line, lIdx) => (
+                    <React.Fragment key={line.index}>
+                      {lIdx > 0 ? ' ' : null}
+                      <AudiobookLine
+                        index={line.index}
+                        activeIndex={audiobook.activeIndex}
+                        focusBlur={audiobook.focusBlur}
+                        interactive={audiobook.enabled}
+                        onSelect={audiobook.jumpTo}
+                      >
+                        {line.text}
+                      </AudiobookLine>
+                    </React.Fragment>
+                  ))}
+                </p>
+              ))}
             </div>
 
             {leccionActual.archivoPdf && (
@@ -250,13 +330,14 @@ export function AulaLeccionClient({
             )}
 
             <div className="flex flex-wrap gap-2 pt-2 border-t border-[#E3DACB]">
-              <Link
-                href={`/asistente?cursoId=${curso.id}&leccionId=${leccionActual.id}`}
-                className="px-4 py-2 rounded-full bg-[#F8EFE2] border border-[#E4CCA8] text-[#7C4F1D] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#F1E2CA]"
+              <button
+                type="button"
+                onClick={() => setRightTab('ia')}
+                className="lg:hidden px-4 py-2 rounded-full bg-[#F8EFE2] border border-[#E4CCA8] text-[#7C4F1D] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#F1E2CA] cursor-pointer"
               >
                 <Sparkles className="w-4 h-4" />
-                <span>Preguntar a IA sobre esta lección</span>
-              </Link>
+                <span>Abrir chat IA de esta lección</span>
+              </button>
               <Link
                 href={`/foros?cursoId=${curso.id}`}
                 className="px-4 py-2 rounded-full border border-[#D6CBB8] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#FAF7F1]"
@@ -268,52 +349,92 @@ export function AulaLeccionClient({
           </div>
         </div>
 
-        <div className="lg:col-span-4 space-y-3">
-          <div className="bg-white border border-[#E3DACB] rounded-2xl p-4 space-y-3">
-            <h2 className="font-bold text-sm">Contenido del curso</h2>
-            {curso.modulos.map((m) => (
-              <div key={m.id} className="space-y-1">
-                <div className="text-xs font-semibold text-[#66584B] pt-1">
-                  {m.titulo}
-                </div>
-                {m.lecciones.map((l) => {
-                  const active = l.id === leccionActual.id;
-                  const done =
-                    active ? completada : (progMap.get(l.id)?.completada ?? false);
-                  return (
-                    <Link
-                      key={l.id}
-                      href={`/aula/${curso.id}/lecciones/${l.id}`}
-                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs transition-colors ${
-                        active
-                          ? 'bg-[#241A13] text-white'
-                          : 'hover:bg-[#FAF7F1] text-[#241A13]'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2 min-w-0">
-                        <span
-                          className={
-                            done
-                              ? active
-                                ? 'text-emerald-400'
-                                : 'text-emerald-700'
-                              : 'opacity-60'
-                          }
-                        >
-                          {done ? (
-                            <Check className="w-3.5 h-3.5" />
-                          ) : (
-                            <Play className="w-3.5 h-3.5" />
-                          )}
-                        </span>
-                        <span className="truncate">{l.titulo}</span>
-                      </span>
-                    </Link>
-                  );
-                })}
-              </div>
-            ))}
+        {/* Panel lateral derecho fijo: Asistente IA integrado + Temario */}
+        <div className="lg:col-span-4 lg:sticky lg:top-20 space-y-3 min-w-0">
+          <div className="bg-white border border-[#E3DACB] rounded-full p-1 grid grid-cols-2 gap-1 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setRightTab('ia')}
+              className={`py-2 px-3 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                rightTab === 'ia'
+                  ? 'bg-[#241A13] text-white'
+                  : 'text-[#66584B] hover:text-[#241A13]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Asistente IA</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRightTab('temario')}
+              className={`py-2 px-3 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                rightTab === 'temario'
+                  ? 'bg-[#241A13] text-white'
+                  : 'text-[#66584B] hover:text-[#241A13]'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Temario</span>
+            </button>
           </div>
+
+          {rightTab === 'ia' ? (
+            <ContextualAiChat
+              tipo="leccion"
+              contextKey={`curso:${curso.id}:leccion:${leccionActual.id}`}
+              tituloContexto={leccionActual.titulo}
+              subtituloContexto={curso.titulo}
+              cursoId={curso.id}
+              leccionId={leccionActual.id}
+            />
+          ) : (
+            <div className="bg-white border border-[#E3DACB] rounded-2xl p-4 space-y-3 max-h-[calc(100vh-11rem)] overflow-y-auto">
+              <h2 className="font-bold text-sm">Contenido del curso</h2>
+              {curso.modulos.map((m) => (
+                <div key={m.id} className="space-y-1">
+                  <div className="text-xs font-semibold text-[#66584B] pt-1">
+                    {m.titulo}
+                  </div>
+                  {m.lecciones.map((l) => {
+                    const active = l.id === leccionActual.id;
+                    const done = active
+                      ? completada
+                      : (progMap.get(l.id)?.completada ?? false);
+                    return (
+                      <Link
+                        key={l.id}
+                        href={`/aula/${curso.id}/lecciones/${l.id}`}
+                        className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs transition-colors ${
+                          active
+                            ? 'bg-[#241A13] text-white'
+                            : 'hover:bg-[#FAF7F1] text-[#241A13]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={
+                              done
+                                ? active
+                                  ? 'text-emerald-400'
+                                  : 'text-emerald-700'
+                                : 'opacity-60'
+                            }
+                          >
+                            {done ? (
+                              <Check className="w-3.5 h-3.5" />
+                            ) : (
+                              <Play className="w-3.5 h-3.5" />
+                            )}
+                          </span>
+                          <span className="truncate">{l.titulo}</span>
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

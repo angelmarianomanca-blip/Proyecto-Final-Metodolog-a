@@ -71,9 +71,9 @@ export function HomeDoctrinesSection() {
               <span>Lo que creemos y vivimos</span>
             </span>
             <h2 className="text-3xl sm:text-5xl font-bold tracking-tight leading-[1.06] text-[#241A13]">
-              nuestras doctrinas
+              Nuestras Doctrinas
               <br />
-              fundamentales
+              Fundamentales
             </h2>
             <p className="text-sm text-[#57493D] leading-relaxed">
               No enseñamos teología como teoría fría: cada verdad doctrinal

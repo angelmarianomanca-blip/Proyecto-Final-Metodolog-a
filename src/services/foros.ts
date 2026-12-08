@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, like, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, like, or, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import {
   consultasForo,
@@ -59,42 +59,48 @@ export async function listarConsultasForo(
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const totalRes = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(consultasForo)
-    .where(whereClause);
+  const [totalRes, rows] = await Promise.all([
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(consultasForo)
+      .where(whereClause),
+    db
+      .select({
+        id: consultasForo.idConsulta,
+        cursoId: consultasForo.idCurso,
+        cursoTitulo: cursos.titulo,
+        leccionId: consultasForo.idLeccion,
+        leccionTitulo: lecciones.titulo,
+        usuarioId: consultasForo.idUsuario,
+        autorNombre: usuarios.nombre,
+        autorApellido: usuarios.apellido,
+        tituloConsulta: consultasForo.tituloConsulta,
+        mensajePregunta: consultasForo.mensajePregunta,
+        fechaCreacion: consultasForo.fechaCreacion,
+        estado: consultasForo.estado,
+      })
+      .from(consultasForo)
+      .innerJoin(cursos, eq(consultasForo.idCurso, cursos.idCurso))
+      .innerJoin(usuarios, eq(consultasForo.idUsuario, usuarios.idUsuario))
+      .leftJoin(lecciones, eq(consultasForo.idLeccion, lecciones.idLeccion))
+      .where(whereClause)
+      .orderBy(desc(consultasForo.idConsulta))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+  ]);
 
-  const rows = await db
-    .select({
-      id: consultasForo.idConsulta,
-      cursoId: consultasForo.idCurso,
-      cursoTitulo: cursos.titulo,
-      leccionId: consultasForo.idLeccion,
-      leccionTitulo: lecciones.titulo,
-      usuarioId: consultasForo.idUsuario,
-      autorNombre: usuarios.nombre,
-      autorApellido: usuarios.apellido,
-      tituloConsulta: consultasForo.tituloConsulta,
-      mensajePregunta: consultasForo.mensajePregunta,
-      fechaCreacion: consultasForo.fechaCreacion,
-      estado: consultasForo.estado,
-    })
-    .from(consultasForo)
-    .innerJoin(cursos, eq(consultasForo.idCurso, cursos.idCurso))
-    .innerJoin(usuarios, eq(consultasForo.idUsuario, usuarios.idUsuario))
-    .leftJoin(lecciones, eq(consultasForo.idLeccion, lecciones.idLeccion))
-    .where(whereClause)
-    .orderBy(desc(consultasForo.idConsulta))
-    .limit(pageSize)
-    .offset((page - 1) * pageSize);
-
-  const counts = await db
-    .select({
-      idConsulta: respuestasForo.idConsulta,
-      total: sql<number>`count(*)`,
-    })
-    .from(respuestasForo)
-    .groupBy(respuestasForo.idConsulta);
+  const consultaIds = rows.map((r) => r.id);
+  const counts =
+    consultaIds.length > 0
+      ? await db
+          .select({
+            idConsulta: respuestasForo.idConsulta,
+            total: sql<number>`count(*)`,
+          })
+          .from(respuestasForo)
+          .where(inArray(respuestasForo.idConsulta, consultaIds))
+          .groupBy(respuestasForo.idConsulta)
+      : [];
   const countMap = new Map(counts.map((c) => [c.idConsulta, Number(c.total)]));
 
   return {
@@ -128,51 +134,52 @@ export async function obtenerConsultaForoDetalle(
   requireAuth(user);
   const id = parseOrThrow(idParamSchema, rawId);
 
-  const rows = await db
-    .select({
-      id: consultasForo.idConsulta,
-      cursoId: consultasForo.idCurso,
-      cursoTitulo: cursos.titulo,
-      leccionId: consultasForo.idLeccion,
-      leccionTitulo: lecciones.titulo,
-      usuarioId: consultasForo.idUsuario,
-      autorNombre: usuarios.nombre,
-      autorApellido: usuarios.apellido,
-      autorRol: roles.nombre,
-      tituloConsulta: consultasForo.tituloConsulta,
-      mensajePregunta: consultasForo.mensajePregunta,
-      fechaCreacion: consultasForo.fechaCreacion,
-      estado: consultasForo.estado,
-    })
-    .from(consultasForo)
-    .innerJoin(cursos, eq(consultasForo.idCurso, cursos.idCurso))
-    .innerJoin(usuarios, eq(consultasForo.idUsuario, usuarios.idUsuario))
-    .innerJoin(roles, eq(usuarios.idRol, roles.idRol))
-    .leftJoin(lecciones, eq(consultasForo.idLeccion, lecciones.idLeccion))
-    .where(eq(consultasForo.idConsulta, id))
-    .limit(1);
+  const [rows, resps] = await Promise.all([
+    db
+      .select({
+        id: consultasForo.idConsulta,
+        cursoId: consultasForo.idCurso,
+        cursoTitulo: cursos.titulo,
+        leccionId: consultasForo.idLeccion,
+        leccionTitulo: lecciones.titulo,
+        usuarioId: consultasForo.idUsuario,
+        autorNombre: usuarios.nombre,
+        autorApellido: usuarios.apellido,
+        autorRol: roles.nombre,
+        tituloConsulta: consultasForo.tituloConsulta,
+        mensajePregunta: consultasForo.mensajePregunta,
+        fechaCreacion: consultasForo.fechaCreacion,
+        estado: consultasForo.estado,
+      })
+      .from(consultasForo)
+      .innerJoin(cursos, eq(consultasForo.idCurso, cursos.idCurso))
+      .innerJoin(usuarios, eq(consultasForo.idUsuario, usuarios.idUsuario))
+      .innerJoin(roles, eq(usuarios.idRol, roles.idRol))
+      .leftJoin(lecciones, eq(consultasForo.idLeccion, lecciones.idLeccion))
+      .where(eq(consultasForo.idConsulta, id))
+      .limit(1),
+    db
+      .select({
+        id: respuestasForo.idRespuesta,
+        consultaId: respuestasForo.idConsulta,
+        usuarioId: respuestasForo.idUsuario,
+        autorNombre: usuarios.nombre,
+        autorApellido: usuarios.apellido,
+        autorRol: roles.nombre,
+        respuesta: respuestasForo.respuesta,
+        fechaRespuesta: respuestasForo.fechaRespuesta,
+      })
+      .from(respuestasForo)
+      .innerJoin(usuarios, eq(respuestasForo.idUsuario, usuarios.idUsuario))
+      .innerJoin(roles, eq(usuarios.idRol, roles.idRol))
+      .where(eq(respuestasForo.idConsulta, id))
+      .orderBy(asc(respuestasForo.idRespuesta)),
+  ]);
 
   const c = rows[0];
   if (!c) {
     throw new ApiError(404, 'NO_ENCONTRADO', 'Consulta de foro no encontrada.');
   }
-
-  const resps = await db
-    .select({
-      id: respuestasForo.idRespuesta,
-      consultaId: respuestasForo.idConsulta,
-      usuarioId: respuestasForo.idUsuario,
-      autorNombre: usuarios.nombre,
-      autorApellido: usuarios.apellido,
-      autorRol: roles.nombre,
-      respuesta: respuestasForo.respuesta,
-      fechaRespuesta: respuestasForo.fechaRespuesta,
-    })
-    .from(respuestasForo)
-    .innerJoin(usuarios, eq(respuestasForo.idUsuario, usuarios.idUsuario))
-    .innerJoin(roles, eq(usuarios.idRol, roles.idRol))
-    .where(eq(respuestasForo.idConsulta, id))
-    .orderBy(asc(respuestasForo.idRespuesta));
 
   return {
     id: c.id,

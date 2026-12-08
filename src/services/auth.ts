@@ -22,7 +22,10 @@ import {
   registroSchema,
   restablecerPasswordSchema,
 } from '@/lib/schemas';
-import type { SessionUser } from '@/lib/auth/session';
+import {
+  invalidateSessionCache,
+  type SessionUser,
+} from '@/lib/auth/session';
 import { nowIso, requireAuth } from './_helpers';
 
 function hashToken(token: string): string {
@@ -213,6 +216,7 @@ export async function actualizarPerfil(
     })
     .where(eq(usuarios.idUsuario, authed.id));
 
+  invalidateSessionCache(authed.id);
   return getPublicUserById(authed.id);
 }
 

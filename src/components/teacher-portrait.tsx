@@ -12,11 +12,7 @@ export function TeacherPortrait({ idx }: { idx: number }) {
   const gradId = `tGrad-${idx}`;
   const fadeId = `tFade-${idx}`;
   return (
-    <svg
-      viewBox="0 0 240 250"
-      className="w-full h-full block"
-      style={{ filter: 'sepia(26%) saturate(75%) contrast(1.06)' }}
-    >
+    <svg viewBox="0 0 240 250" className="w-full h-full block">
       <defs>
         <radialGradient id={gradId} cx="50%" cy="38%" r="65%">
           <stop offset="0%" stopColor="#E6DCCB" />

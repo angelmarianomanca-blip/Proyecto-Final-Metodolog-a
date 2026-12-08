@@ -1,7 +1,6 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
 import {
   BookOpen,
   Clock,
@@ -14,7 +13,12 @@ import { parseAudioSource } from '@/lib/audio';
 import {
   PredicaTranscript,
   estimateReadingMinutes,
+  extractTranscriptAudiobookSegments,
 } from '@/components/predica-transcript';
+import {
+  AudiobookBar,
+  useAudiobookReader,
+} from '@/components/audiobook-controls';
 
 export function PredicaPlayer({
   predica,
@@ -47,6 +51,13 @@ export function PredicaPlayer({
     () => estimateReadingMinutes(predica.textoTranscripcion),
     [predica.textoTranscripcion]
   );
+
+  const audiobookSegments = React.useMemo(
+    () => extractTranscriptAudiobookSegments(predica.textoTranscripcion),
+    [predica.textoTranscripcion]
+  );
+
+  const audiobook = useAudiobookReader(audiobookSegments);
 
   const handlePlay = React.useCallback(async () => {
     if (counted) return;
@@ -86,15 +97,13 @@ export function PredicaPlayer({
               <strong className="text-white">{predica.predicador}</strong>
             </p>
           </div>
-          {isAuthenticated && (
-            <Link
-              href={`/asistente?predicaId=${predica.id}`}
-              className="px-4 py-2 rounded-full border border-[#E9D5B5]/45 text-white text-xs font-semibold flex items-center gap-1.5 hover:bg-[#A46B29] hover:border-[#A46B29] transition-colors"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>Consultar a IA sobre esta prédica</span>
-            </Link>
-          )}
+          <a
+            href="#chat-ia"
+            className="lg:hidden px-4 py-2 rounded-full border border-[#E9D5B5]/45 text-white text-xs font-semibold flex items-center gap-1.5 hover:bg-[#A46B29] hover:border-[#A46B29] transition-colors"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>Preguntar a la IA</span>
+          </a>
         </div>
 
         <div className="bg-white/10 rounded-xl p-4 border border-white/15 space-y-2.5">
@@ -148,10 +157,15 @@ export function PredicaPlayer({
           </div>
         </div>
 
-        <div className="p-6 sm:p-10">
+        <div className="p-6 sm:p-10 space-y-6">
+          <AudiobookBar reader={audiobook} label="Audiolibro de la Prédica" />
           <PredicaTranscript
             text={predica.textoTranscripcion}
             highlightQuery={query}
+            activeSegmentIndex={audiobook.activeIndex}
+            focusBlur={audiobook.focusBlur}
+            audiobookEnabled={audiobook.enabled}
+            onSelectSegment={audiobook.jumpTo}
           />
         </div>
       </article>

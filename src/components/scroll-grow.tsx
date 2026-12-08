@@ -2,32 +2,63 @@
 
 import * as React from 'react';
 
+/**
+ * Observador liviano basado en IntersectionObserver (0 trabajo en el hilo principal durante el scroll).
+ * Hace aparecer cada sección y tarjeta con una animación suave y placentera al scrollear.
+ */
 export function ScrollGrowObserver() {
   React.useEffect(() => {
-    const update = () => {
-      const els = document.querySelectorAll<HTMLElement>('.scroll-grow');
-      const vh = window.innerHeight || 700;
-      const triggerStart = vh * 0.98;
-      const triggerEnd = vh * 0.48;
+    const els = Array.from(
+      document.querySelectorAll<HTMLElement>('.scroll-grow')
+    );
+    if (els.length === 0) return;
 
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReduced || typeof IntersectionObserver === 'undefined') {
       els.forEach((el) => {
-        const rect = el.getBoundingClientRect();
-        let t = (triggerStart - rect.top) / Math.max(1, triggerStart - triggerEnd);
-        t = Math.max(0, Math.min(1, t));
-        const scale = (0.93 + 0.07 * t).toFixed(3);
-        const opacity = (0.62 + 0.38 * t).toFixed(2);
-        el.style.transform = `scale(${scale})`;
-        el.style.opacity = opacity;
+        el.dataset.reveal = 'visible';
       });
-    };
+      return;
+    }
 
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update);
-    return () => {
-      window.removeEventListener('scroll', update);
-      window.removeEventListener('resize', update);
-    };
+    const vh = window.innerHeight || 800;
+
+    // Ocultar inicialmente los elementos que están debajo de la primera pantalla
+    els.forEach((el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.top < vh * 0.92) {
+        el.dataset.reveal = 'visible';
+      } else {
+        el.dataset.reveal = 'hidden';
+      }
+    });
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const target = entry.target as HTMLElement;
+            target.dataset.reveal = 'visible';
+            observer.unobserve(target);
+          }
+        });
+      },
+      {
+        threshold: 0.12,
+        rootMargin: '0px 0px -60px 0px',
+      }
+    );
+
+    els.forEach((el) => {
+      if (el.dataset.reveal === 'hidden') {
+        observer.observe(el);
+      }
+    });
+
+    return () => observer.disconnect();
   }, []);
 
   return null;

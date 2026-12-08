@@ -22,17 +22,13 @@ import {
   parseOrThrow,
 } from '@/lib/schemas';
 import { nowIso, requireRoles } from './_helpers';
+import { cachedQuery, safeRevalidateTag } from '@/lib/cache';
 
-/**
- * RF-07, RF-05, RN-06: Lista cursos publicados para público/alumnos o todos para Profesor/Admin.
- */
-export async function listarCursos(
-  user: SessionUser | null,
-  query: { q?: string; estado?: string; page?: string; pageSize?: string; gestion?: string }
+async function listarCursosDb(
+  canManage: boolean,
+  query: { q?: string; estado?: string; page: number; pageSize: number; gestion?: string }
 ) {
-  const canManage =
-    user !== null && (user.rol === 'admin' || user.rol === 'profesor');
-  const { page, pageSize } = parseOrThrow(paginacionSchema, query);
+  const { page, pageSize } = query;
 
   const conditions = [];
   if (!canManage || query.gestion !== 'true') {
@@ -58,29 +54,30 @@ export async function listarCursos(
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const totalRes = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(cursos)
-    .innerJoin(usuarios, eq(cursos.idProfesor, usuarios.idUsuario))
-    .where(whereClause);
-
-  const rows = await db
-    .select({
-      id: cursos.idCurso,
-      titulo: cursos.titulo,
-      descripcion: cursos.descripcion,
-      estado: cursos.estado,
-      fechaCreacion: cursos.fechaCreacion,
-      idProfesor: cursos.idProfesor,
-      profesorNombre: usuarios.nombre,
-      profesorApellido: usuarios.apellido,
-    })
-    .from(cursos)
-    .innerJoin(usuarios, eq(cursos.idProfesor, usuarios.idUsuario))
-    .where(whereClause)
-    .orderBy(desc(cursos.idCurso))
-    .limit(pageSize)
-    .offset((page - 1) * pageSize);
+  const [totalRes, rows] = await Promise.all([
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(cursos)
+      .innerJoin(usuarios, eq(cursos.idProfesor, usuarios.idUsuario))
+      .where(whereClause),
+    db
+      .select({
+        id: cursos.idCurso,
+        titulo: cursos.titulo,
+        descripcion: cursos.descripcion,
+        estado: cursos.estado,
+        fechaCreacion: cursos.fechaCreacion,
+        idProfesor: cursos.idProfesor,
+        profesorNombre: usuarios.nombre,
+        profesorApellido: usuarios.apellido,
+      })
+      .from(cursos)
+      .innerJoin(usuarios, eq(cursos.idProfesor, usuarios.idUsuario))
+      .where(whereClause)
+      .orderBy(desc(cursos.idCurso))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+  ]);
 
   const cursoIds = rows.map((r) => r.id);
   const modCountMap = new Map<number, number>();
@@ -88,42 +85,43 @@ export async function listarCursos(
   const insCountMap = new Map<number, number>();
 
   if (cursoIds.length > 0) {
-    const mods = await db
-      .select({ idModulo: modulos.idModulo, idCurso: modulos.idCurso })
-      .from(modulos)
-      .where(inArray(modulos.idCurso, cursoIds));
-
-    for (const m of mods) {
-      modCountMap.set(m.idCurso, (modCountMap.get(m.idCurso) ?? 0) + 1);
-    }
-
-    const modIds = mods.map((m) => m.idModulo);
-    if (modIds.length > 0) {
-      const lecs = await db
-        .select({ idModulo: lecciones.idModulo })
+    const [modCounts, lecCounts, insCounts] = await Promise.all([
+      db
+        .select({
+          idCurso: modulos.idCurso,
+          total: sql<number>`count(*)`,
+        })
+        .from(modulos)
+        .where(inArray(modulos.idCurso, cursoIds))
+        .groupBy(modulos.idCurso),
+      db
+        .select({
+          idCurso: modulos.idCurso,
+          total: sql<number>`count(*)`,
+        })
         .from(lecciones)
+        .innerJoin(modulos, eq(lecciones.idModulo, modulos.idModulo))
         .where(
-          and(inArray(lecciones.idModulo, modIds), eq(lecciones.activo, true))
-        );
-      const modToCurso = new Map(mods.map((m) => [m.idModulo, m.idCurso]));
-      for (const l of lecs) {
-        const cid = modToCurso.get(l.idModulo);
-        if (cid !== undefined) {
-          lecCountMap.set(cid, (lecCountMap.get(cid) ?? 0) + 1);
-        }
-      }
+          and(inArray(modulos.idCurso, cursoIds), eq(lecciones.activo, true))
+        )
+        .groupBy(modulos.idCurso),
+      db
+        .select({
+          idCurso: inscripciones.idCurso,
+          total: sql<number>`count(*)`,
+        })
+        .from(inscripciones)
+        .where(inArray(inscripciones.idCurso, cursoIds))
+        .groupBy(inscripciones.idCurso),
+    ]);
+
+    for (const m of modCounts) {
+      modCountMap.set(m.idCurso, Number(m.total));
     }
-
-    const ins = await db
-      .select({
-        idCurso: inscripciones.idCurso,
-        total: sql<number>`count(*)`,
-      })
-      .from(inscripciones)
-      .where(inArray(inscripciones.idCurso, cursoIds))
-      .groupBy(inscripciones.idCurso);
-
-    for (const i of ins) {
+    for (const l of lecCounts) {
+      lecCountMap.set(l.idCurso, Number(l.total));
+    }
+    for (const i of insCounts) {
       insCountMap.set(i.idCurso, Number(i.total));
     }
   }
@@ -147,48 +145,78 @@ export async function listarCursos(
   };
 }
 
+const listarCursosPublicosCached = cachedQuery(
+  (page: number, pageSize: number) =>
+    listarCursosDb(false, { page, pageSize }),
+  ['cursos-publicos-lista'],
+  { revalidate: 60, tags: ['cursos'] }
+);
+
 /**
- * RF-07, RF-05, RN-06: Obtiene el detalle de un curso con sus módulos y lecciones ordenadas.
+ * RF-07, RF-05, RN-06: Lista cursos publicados para público/alumnos o todos para Profesor/Admin.
  */
-export async function obtenerCursoDetalle(
+export async function listarCursos(
   user: SessionUser | null,
-  rawId: unknown,
-  incluirInactivas = false
+  query: { q?: string; estado?: string; page?: string; pageSize?: string; gestion?: string }
 ) {
-  const id = parseOrThrow(idParamSchema, rawId);
   const canManage =
     user !== null && (user.rol === 'admin' || user.rol === 'profesor');
+  const { page, pageSize } = parseOrThrow(paginacionSchema, query);
 
-  const rows = await db
-    .select({
-      id: cursos.idCurso,
-      titulo: cursos.titulo,
-      descripcion: cursos.descripcion,
-      estado: cursos.estado,
-      fechaCreacion: cursos.fechaCreacion,
-      idProfesor: cursos.idProfesor,
-      profesorNombre: usuarios.nombre,
-      profesorApellido: usuarios.apellido,
-    })
-    .from(cursos)
-    .innerJoin(usuarios, eq(cursos.idProfesor, usuarios.idUsuario))
-    .where(eq(cursos.idCurso, id))
-    .limit(1);
+  const isPublicDefault =
+    (!canManage || query.gestion !== 'true') &&
+    (!query.q || !query.q.trim()) &&
+    !query.estado;
+
+  if (isPublicDefault) {
+    return listarCursosPublicosCached(page, pageSize);
+  }
+
+  return listarCursosDb(canManage, {
+    q: query.q,
+    estado: query.estado,
+    gestion: query.gestion,
+    page,
+    pageSize,
+  });
+}
+
+async function obtenerCursoDetalleDb(
+  id: number,
+  canManage: boolean,
+  incluirInactivas: boolean
+) {
+  const [rows, mods] = await Promise.all([
+    db
+      .select({
+        id: cursos.idCurso,
+        titulo: cursos.titulo,
+        descripcion: cursos.descripcion,
+        estado: cursos.estado,
+        fechaCreacion: cursos.fechaCreacion,
+        idProfesor: cursos.idProfesor,
+        profesorNombre: usuarios.nombre,
+        profesorApellido: usuarios.apellido,
+      })
+      .from(cursos)
+      .innerJoin(usuarios, eq(cursos.idProfesor, usuarios.idUsuario))
+      .where(eq(cursos.idCurso, id))
+      .limit(1),
+    db
+      .select()
+      .from(modulos)
+      .where(eq(modulos.idCurso, id))
+      .orderBy(asc(modulos.ordenSecuencia), asc(modulos.idModulo)),
+  ]);
 
   const c = rows[0];
   if (!c) {
-    throw new ApiError(404, 'NO_ENCONTRADO', 'Curso no encontrado.');
+    return null;
   }
 
   if (c.estado !== 'publicado' && !canManage) {
-    throw new ApiError(404, 'NO_ENCONTRADO', 'Curso no disponible.');
+    return null;
   }
-
-  const mods = await db
-    .select()
-    .from(modulos)
-    .where(eq(modulos.idCurso, id))
-    .orderBy(asc(modulos.ordenSecuencia), asc(modulos.idModulo));
 
   const modIds = mods.map((m) => m.idModulo);
   const lecs =
@@ -236,6 +264,36 @@ export async function obtenerCursoDetalle(
   };
 }
 
+const obtenerCursoDetallePublicoCached = cachedQuery(
+  (id: number) => obtenerCursoDetalleDb(id, false, false),
+  ['curso-detalle-publico'],
+  { revalidate: 60, tags: ['cursos'] }
+);
+
+/**
+ * RF-07, RF-05, RN-06: Obtiene el detalle de un curso con sus módulos y lecciones ordenadas.
+ */
+export async function obtenerCursoDetalle(
+  user: SessionUser | null,
+  rawId: unknown,
+  incluirInactivas = false
+) {
+  const id = parseOrThrow(idParamSchema, rawId);
+  const canManage =
+    user !== null && (user.rol === 'admin' || user.rol === 'profesor');
+
+  const result =
+    !canManage && !incluirInactivas
+      ? await obtenerCursoDetallePublicoCached(id)
+      : await obtenerCursoDetalleDb(id, canManage, incluirInactivas);
+
+  if (!result) {
+    throw new ApiError(404, 'NO_ENCONTRADO', 'Curso no encontrado.');
+  }
+
+  return result;
+}
+
 /**
  * RF-05, RN-06: Crea un nuevo curso en estado inicial 'borrador' (Profesor/Pastor o Administrador).
  */
@@ -256,6 +314,7 @@ export async function crearCurso(user: SessionUser | null, input: unknown) {
     })
     .returning();
 
+  safeRevalidateTag('cursos');
   return {
     id: inserted[0].idCurso,
     titulo: inserted[0].titulo,
@@ -317,6 +376,7 @@ export async function editarCurso(
     .where(eq(cursos.idCurso, id))
     .returning();
 
+  safeRevalidateTag('cursos');
   return {
     id: updated[0].idCurso,
     titulo: updated[0].titulo,
@@ -366,6 +426,7 @@ export async function crearModulo(
     })
     .returning();
 
+  safeRevalidateTag('cursos');
   return {
     id: inserted[0].idModulo,
     cursoId: inserted[0].idCurso,
@@ -406,6 +467,7 @@ export async function editarModulo(
     .where(eq(modulos.idModulo, moduloId))
     .returning();
 
+  safeRevalidateTag('cursos');
   return {
     id: updated[0].idModulo,
     cursoId: updated[0].idCurso,
@@ -447,6 +509,7 @@ export async function eliminarModulo(
   }
 
   await db.delete(modulos).where(eq(modulos.idModulo, moduloId));
+  safeRevalidateTag('cursos');
   return { mensaje: 'Módulo eliminado correctamente.' };
 }
 
@@ -493,6 +556,7 @@ export async function crearLeccion(
     })
     .returning();
 
+  safeRevalidateTag('cursos');
   return {
     id: inserted[0].idLeccion,
     moduloId: inserted[0].idModulo,
@@ -547,6 +611,7 @@ export async function editarLeccion(
     .where(eq(lecciones.idLeccion, leccionId))
     .returning();
 
+  safeRevalidateTag('cursos');
   return {
     id: updated[0].idLeccion,
     moduloId: updated[0].idModulo,

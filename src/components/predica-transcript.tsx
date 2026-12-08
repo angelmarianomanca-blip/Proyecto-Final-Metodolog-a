@@ -11,6 +11,8 @@ import {
   Quote,
   Sparkles,
 } from 'lucide-react';
+import { splitIntoReadableLines } from '@/lib/audiobook';
+import { AudiobookLine } from '@/components/audiobook-controls';
 
 type SemanticKind =
   | 'introduccion'
@@ -201,12 +203,41 @@ export function estimateReadingMinutes(text: string): number {
   return Math.max(1, Math.round(words / 180));
 }
 
+export function extractTranscriptAudiobookSegments(text: string): string[] {
+  const blocks = parseTranscriptBlocks(text);
+  const segments: string[] = [];
+
+  for (const block of blocks) {
+    if (block.type === 'h1' || block.type === 'h2' || block.type === 'parrafo') {
+      segments.push(...splitIntoReadableLines(block.text));
+    } else if (block.type === 'lista') {
+      for (const item of block.items) {
+        segments.push(...splitIntoReadableLines(item));
+      }
+    } else {
+      for (const line of block.lines) {
+        segments.push(...splitIntoReadableLines(line));
+      }
+    }
+  }
+
+  return segments;
+}
+
 export function PredicaTranscript({
   text,
   highlightQuery,
+  activeSegmentIndex = null,
+  focusBlur = false,
+  audiobookEnabled = false,
+  onSelectSegment,
 }: {
   text: string;
   highlightQuery?: string;
+  activeSegmentIndex?: number | null;
+  focusBlur?: boolean;
+  audiobookEnabled?: boolean;
+  onSelectSegment?: (index: number) => void;
 }) {
   const blocks = React.useMemo(() => parseTranscriptBlocks(text), [text]);
 
@@ -217,6 +248,37 @@ export function PredicaTranscript({
       </div>
     );
   }
+
+  const isReading = activeSegmentIndex !== null;
+  let cursor = 0;
+
+  const renderLines = (raw: string, tone: 'light' | 'dark' = 'light') => {
+    const lines = splitIntoReadableLines(raw);
+    if (lines.length === 0) return null;
+    return lines.map((lineText, k) => {
+      const segIdx = cursor++;
+      return (
+        <React.Fragment key={segIdx}>
+          {k > 0 ? ' ' : null}
+          <AudiobookLine
+            index={segIdx}
+            activeIndex={activeSegmentIndex}
+            focusBlur={focusBlur}
+            interactive={audiobookEnabled}
+            onSelect={onSelectSegment}
+            tone={tone}
+          >
+            {renderInlineFormatting(lineText, highlightQuery)}
+          </AudiobookLine>
+        </React.Fragment>
+      );
+    });
+  };
+
+  const labelDimClass =
+    isReading && focusBlur
+      ? 'opacity-35 blur-[1px] transition-all duration-300'
+      : 'transition-all duration-300';
 
   return (
     <div className="space-y-5 max-w-3xl">
@@ -229,7 +291,7 @@ export function PredicaTranscript({
                 className="pt-3 first:pt-0 pb-2 border-b border-[#E3DACB]"
               >
                 <h3 className="font-serif-editorial text-2xl sm:text-[1.65rem] font-bold text-[#241A13] tracking-tight leading-snug">
-                  {renderInlineFormatting(block.text, highlightQuery)}
+                  {renderLines(block.text)}
                 </h3>
               </div>
             );
@@ -238,11 +300,11 @@ export function PredicaTranscript({
             return (
               <div key={idx} className="pt-2 flex items-center gap-2.5">
                 <span
-                  className="w-1.5 h-5 rounded-full bg-[#A46B29] shrink-0"
+                  className={`w-1.5 h-5 rounded-full bg-[#A46B29] shrink-0 ${labelDimClass}`}
                   aria-hidden="true"
                 />
                 <h4 className="text-lg font-bold text-[#241A13] leading-snug">
-                  {renderInlineFormatting(block.text, highlightQuery)}
+                  {renderLines(block.text)}
                 </h4>
               </div>
             );
@@ -253,13 +315,15 @@ export function PredicaTranscript({
                 key={idx}
                 className="rounded-2xl bg-[#FAF6EE] border border-[#E6D9C3] p-5 space-y-2.5"
               >
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#8C5A21]">
+                <div
+                  className={`flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#8C5A21] ${labelDimClass}`}
+                >
                   <Sparkles className="w-4 h-4 shrink-0" />
                   <span>{block.title}</span>
                 </div>
                 <div className="font-serif-editorial text-[1rem] leading-relaxed text-[#2D221A] space-y-2">
                   {block.lines.map((l, j) => (
-                    <p key={j}>{renderInlineFormatting(l, highlightQuery)}</p>
+                    <p key={j}>{renderLines(l)}</p>
                   ))}
                 </div>
               </aside>
@@ -271,13 +335,15 @@ export function PredicaTranscript({
                 key={idx}
                 className="rounded-2xl bg-[#F6F4FA] border border-[#DDD6EB] p-5 space-y-2.5"
               >
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#5B467A]">
+                <div
+                  className={`flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#5B467A] ${labelDimClass}`}
+                >
                   <Heart className="w-4 h-4 shrink-0" />
                   <span>{block.title}</span>
                 </div>
                 <div className="font-serif-editorial italic text-[0.98rem] leading-relaxed text-[#2E253B] space-y-2">
                   {block.lines.map((l, j) => (
-                    <p key={j}>{renderInlineFormatting(l, highlightQuery)}</p>
+                    <p key={j}>{renderLines(l)}</p>
                   ))}
                 </div>
               </aside>
@@ -289,13 +355,15 @@ export function PredicaTranscript({
                 key={idx}
                 className="rounded-2xl bg-[#F8F3EA] border border-[#E4D6BF] p-5 space-y-2.5"
               >
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#7C4F1D]">
+                <div
+                  className={`flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#7C4F1D] ${labelDimClass}`}
+                >
                   <Compass className="w-4 h-4 shrink-0" />
                   <span>{block.title}</span>
                 </div>
                 <div className="font-serif-editorial text-[0.98rem] leading-relaxed text-[#34261B] space-y-2">
                   {block.lines.map((l, j) => (
-                    <p key={j}>{renderInlineFormatting(l, highlightQuery)}</p>
+                    <p key={j}>{renderLines(l)}</p>
                   ))}
                 </div>
               </aside>
@@ -307,13 +375,15 @@ export function PredicaTranscript({
                 key={idx}
                 className="rounded-2xl bg-[#FCF9F3] border-l-4 border-[#A46B29] border-y border-r border-y-[#EAE0D0] border-r-[#EAE0D0] p-5 space-y-2.5"
               >
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#A46B29]">
+                <div
+                  className={`flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#A46B29] ${labelDimClass}`}
+                >
                   <Lightbulb className="w-4 h-4 shrink-0" />
                   <span>{block.title}</span>
                 </div>
                 <div className="font-serif-editorial text-[0.98rem] leading-relaxed text-[#2D221A] space-y-2">
                   {block.lines.map((l, j) => (
-                    <p key={j}>{renderInlineFormatting(l, highlightQuery)}</p>
+                    <p key={j}>{renderLines(l)}</p>
                   ))}
                 </div>
               </aside>
@@ -325,13 +395,15 @@ export function PredicaTranscript({
                 key={idx}
                 className="rounded-2xl bg-[#F3F7F2] border border-[#CFE0CC] p-5 space-y-2.5"
               >
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#2B5A3E]">
+                <div
+                  className={`flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#2B5A3E] ${labelDimClass}`}
+                >
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>{block.title}</span>
                 </div>
                 <div className="text-[0.95rem] leading-relaxed text-[#243328] space-y-2">
                   {block.lines.map((l, j) => (
-                    <p key={j}>{renderInlineFormatting(l, highlightQuery)}</p>
+                    <p key={j}>{renderLines(l)}</p>
                   ))}
                 </div>
               </aside>
@@ -343,13 +415,15 @@ export function PredicaTranscript({
                 key={idx}
                 className="rounded-2xl bg-[#241A13]/[0.04] border border-[#D4C3AA] p-5 space-y-2.5"
               >
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#241A13]">
+                <div
+                  className={`flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#241A13] ${labelDimClass}`}
+                >
                   <BookmarkCheck className="w-4 h-4 text-[#A46B29] shrink-0" />
                   <span>{block.title}</span>
                 </div>
                 <div className="font-serif-editorial text-[1rem] leading-relaxed text-[#241A13] space-y-2">
                   {block.lines.map((l, j) => (
-                    <p key={j}>{renderInlineFormatting(l, highlightQuery)}</p>
+                    <p key={j}>{renderLines(l)}</p>
                   ))}
                 </div>
               </aside>
@@ -361,13 +435,15 @@ export function PredicaTranscript({
                 key={idx}
                 className="relative rounded-2xl bg-[#241A13] text-[#FAF7F1] px-6 py-5 space-y-2"
               >
-                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D4A366]">
+                <div
+                  className={`flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D4A366] ${labelDimClass}`}
+                >
                   <Quote className="w-3.5 h-3.5" />
                   <span>Cita Bíblica</span>
                 </div>
                 <div className="font-serif-editorial italic text-base sm:text-lg leading-relaxed text-[#FAF7F1] space-y-1.5">
                   {block.lines.map((l, j) => (
-                    <p key={j}>{renderInlineFormatting(l, highlightQuery)}</p>
+                    <p key={j}>{renderLines(l, 'dark')}</p>
                   ))}
                 </div>
               </blockquote>
@@ -381,8 +457,10 @@ export function PredicaTranscript({
                     key={j}
                     className="flex items-start gap-2.5 font-serif-editorial text-base leading-relaxed text-[#2D221A]"
                   >
-                    <BookOpen className="w-4 h-4 text-[#A46B29] mt-1.5 shrink-0" />
-                    <span>{renderInlineFormatting(item, highlightQuery)}</span>
+                    <BookOpen
+                      className={`w-4 h-4 text-[#A46B29] mt-1.5 shrink-0 ${labelDimClass}`}
+                    />
+                    <span>{renderLines(item)}</span>
                   </li>
                 ))}
               </ul>
@@ -395,7 +473,7 @@ export function PredicaTranscript({
                 key={idx}
                 className="font-serif-editorial text-[1.03rem] leading-[1.85] text-[#2D221A]"
               >
-                {renderInlineFormatting(block.text, highlightQuery)}
+                {renderLines(block.text)}
               </p>
             );
         }

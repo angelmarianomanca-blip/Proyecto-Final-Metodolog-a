@@ -11,24 +11,23 @@ import {
   parseOrThrow,
 } from '@/lib/schemas';
 import { requireRoles } from './_helpers';
+import { cachedQuery, safeRevalidateTag } from '@/lib/cache';
 
-/**
- * RF-12, CA-03: Lista prédicas con búsqueda libre y filtros por predicador, pasaje bíblico y rango de fechas.
- */
-export async function listarPredicas(query: {
+async function listarPredicasDb(query: {
   q?: string;
   predicador?: string;
   pasaje?: string;
   desde?: string;
   hasta?: string;
-  page?: string;
-  pageSize?: string;
+  page: number;
+  pageSize: number;
 }) {
-  const { page, pageSize } = parseOrThrow(paginacionSchema, query);
+  const { page, pageSize } = query;
   const conditions = [];
+  const hasSearchQ = Boolean(query.q && query.q.trim());
 
-  if (query.q && query.q.trim()) {
-    const pattern = `%${query.q.trim()}%`;
+  if (hasSearchQ) {
+    const pattern = `%${query.q!.trim()}%`;
     conditions.push(
       or(
         like(predicas.titulo, pattern),
@@ -53,34 +52,65 @@ export async function listarPredicas(query: {
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const totalRes = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(predicas)
-    .leftJoin(transcripciones, eq(predicas.idPredica, transcripciones.idPredica))
-    .where(whereClause);
+  const countQuery = hasSearchQ
+    ? db
+        .select({ count: sql<number>`count(*)` })
+        .from(predicas)
+        .leftJoin(
+          transcripciones,
+          eq(predicas.idPredica, transcripciones.idPredica)
+        )
+        .where(whereClause)
+    : db
+        .select({ count: sql<number>`count(*)` })
+        .from(predicas)
+        .where(whereClause);
 
-  const rows = await db
-    .select({
-      id: predicas.idPredica,
-      titulo: predicas.titulo,
-      predicador: predicas.predicador,
-      fechaPredica: predicas.fechaPredica,
-      pasajeBiblico: predicas.pasajeBiblico,
-      urlArchivoAudio: predicas.urlArchivoAudio,
-      reproducciones: predicas.reproducciones,
-      idProfesor: predicas.idProfesor,
-      tieneTranscripcion: sql<boolean>`${transcripciones.idTranscripcion} is not null`,
-    })
-    .from(predicas)
-    .leftJoin(transcripciones, eq(predicas.idPredica, transcripciones.idPredica))
-    .where(whereClause)
-    .orderBy(desc(predicas.fechaPredica), desc(predicas.idPredica))
-    .limit(pageSize)
-    .offset((page - 1) * pageSize);
+  const listQuery = hasSearchQ
+    ? db
+        .select({
+          id: predicas.idPredica,
+          titulo: predicas.titulo,
+          predicador: predicas.predicador,
+          fechaPredica: predicas.fechaPredica,
+          pasajeBiblico: predicas.pasajeBiblico,
+          reproducciones: predicas.reproducciones,
+          idProfesor: predicas.idProfesor,
+          tieneTranscripcion: sql<boolean>`${transcripciones.idTranscripcion} is not null`,
+        })
+        .from(predicas)
+        .leftJoin(
+          transcripciones,
+          eq(predicas.idPredica, transcripciones.idPredica)
+        )
+        .where(whereClause)
+        .orderBy(desc(predicas.fechaPredica), desc(predicas.idPredica))
+        .limit(pageSize)
+        .offset((page - 1) * pageSize)
+    : db
+        .select({
+          id: predicas.idPredica,
+          titulo: predicas.titulo,
+          predicador: predicas.predicador,
+          fechaPredica: predicas.fechaPredica,
+          pasajeBiblico: predicas.pasajeBiblico,
+          reproducciones: predicas.reproducciones,
+          idProfesor: predicas.idProfesor,
+          tieneTranscripcion: sql<boolean>`exists (select 1 from transcripciones t where t.id_predica = ${predicas.idPredica})`,
+        })
+        .from(predicas)
+        .where(whereClause)
+        .orderBy(desc(predicas.fechaPredica), desc(predicas.idPredica))
+        .limit(pageSize)
+        .offset((page - 1) * pageSize);
+
+  const [totalRes, rows] = await Promise.all([countQuery, listQuery]);
 
   return {
     data: rows.map((r) => ({
       ...r,
+      // No transferir blobs base64 de audio en listados (se obtienen en el detalle)
+      urlArchivoAudio: '',
       tieneTranscripcion: Boolean(r.tieneTranscripcion),
     })),
     page,
@@ -89,12 +119,49 @@ export async function listarPredicas(query: {
   };
 }
 
-/**
- * RF-12: Obtiene el detalle de una prédica junto con su transcripción exclusiva 1:1.
- */
-export async function obtenerPredicaDetalle(rawId: unknown) {
-  const id = parseOrThrow(idParamSchema, rawId);
+const listarPredicasDefaultCached = cachedQuery(
+  (page: number, pageSize: number) => listarPredicasDb({ page, pageSize }),
+  ['predicas-lista-default'],
+  { revalidate: 60, tags: ['predicas'] }
+);
 
+/**
+ * RF-12, CA-03: Lista prédicas con búsqueda libre y filtros por predicador, pasaje bíblico y rango de fechas.
+ */
+export async function listarPredicas(query: {
+  q?: string;
+  predicador?: string;
+  pasaje?: string;
+  desde?: string;
+  hasta?: string;
+  page?: string;
+  pageSize?: string;
+}) {
+  const { page, pageSize } = parseOrThrow(paginacionSchema, query);
+  const hasFilters = Boolean(
+    query.q?.trim() ||
+      (query.predicador?.trim() && query.predicador !== 'todos') ||
+      query.pasaje?.trim() ||
+      query.desde ||
+      query.hasta
+  );
+
+  if (!hasFilters) {
+    return listarPredicasDefaultCached(page, pageSize);
+  }
+
+  return listarPredicasDb({
+    q: query.q,
+    predicador: query.predicador,
+    pasaje: query.pasaje,
+    desde: query.desde,
+    hasta: query.hasta,
+    page,
+    pageSize,
+  });
+}
+
+async function obtenerPredicaDetalleDb(id: number) {
   const rows = await db
     .select({
       id: predicas.idPredica,
@@ -112,14 +179,29 @@ export async function obtenerPredicaDetalle(rawId: unknown) {
     .where(eq(predicas.idPredica, id))
     .limit(1);
 
-  if (!rows[0]) {
-    throw new ApiError(404, 'NO_ENCONTRADO', 'Prédica no encontrada.');
-  }
-
+  if (!rows[0]) return null;
   return {
     ...rows[0],
     textoTranscripcion: rows[0].textoTranscripcion ?? '',
   };
+}
+
+const obtenerPredicaDetalleCached = cachedQuery(
+  (id: number) => obtenerPredicaDetalleDb(id),
+  ['predica-detalle'],
+  { revalidate: 60, tags: ['predicas'] }
+);
+
+/**
+ * RF-12: Obtiene el detalle de una prédica junto con su transcripción exclusiva 1:1.
+ */
+export async function obtenerPredicaDetalle(rawId: unknown) {
+  const id = parseOrThrow(idParamSchema, rawId);
+  const found = await obtenerPredicaDetalleCached(id);
+  if (!found) {
+    throw new ApiError(404, 'NO_ENCONTRADO', 'Prédica no encontrada.');
+  }
+  return found;
 }
 
 /**
@@ -129,7 +211,7 @@ export async function crearPredica(user: SessionUser | null, input: unknown) {
   const actor = requireRoles(user, ['admin', 'profesor']);
   const data = parseOrThrow(crearPredicaSchema, input);
 
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const inserted = await tx
       .insert(predicas)
       .values({
@@ -162,6 +244,9 @@ export async function crearPredica(user: SessionUser | null, input: unknown) {
       textoTranscripcion: data.textoTranscripcion,
     };
   });
+
+  safeRevalidateTag('predicas');
+  return result;
 }
 
 /**
@@ -176,7 +261,7 @@ export async function editarPredica(
   const id = parseOrThrow(idParamSchema, rawId);
   const data = parseOrThrow(editarPredicaSchema, input);
 
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const existing = await tx
       .select()
       .from(predicas)
@@ -242,6 +327,9 @@ export async function editarPredica(
       textoTranscripcion: textoActual,
     };
   });
+
+  safeRevalidateTag('predicas');
+  return result;
 }
 
 /**
@@ -269,5 +357,6 @@ export async function registrarReproduccionPredica(rawId: unknown) {
       reproducciones: predicas.reproducciones,
     });
 
+  safeRevalidateTag('predicas');
   return updated[0];
 }
