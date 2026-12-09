@@ -3,6 +3,7 @@ import { Headphones, Search } from 'lucide-react';
 import { getSessionUser } from '@/lib/auth/session';
 import { listarPredicas } from '@/services/predicas';
 import { formatFecha } from '@/lib/format';
+import { CampusShell } from '@/components/campus-shell';
 import { PublicShell } from '@/components/public-shell';
 import {
   EmptyState,
@@ -26,9 +27,8 @@ export default async function PredicasPage({
   const [user, sp] = await Promise.all([getSessionUser(), searchParams]);
   const res = await listarPredicas(sp);
 
-  return (
-    <PublicShell user={user}>
-      <Stack className="gap-6">
+  const content = (
+    <Stack className="gap-6">
         <PageHeader
           dark
           eyebrow="Repositorio Público"
@@ -130,7 +130,12 @@ export default async function PredicasPage({
           basePath="/predicas"
           extraParams={{ q: sp.q, predicador: sp.predicador, desde: sp.desde }}
         />
-      </Stack>
-    </PublicShell>
+    </Stack>
+  );
+
+  return user ? (
+    <CampusShell user={user}>{content}</CampusShell>
+  ) : (
+    <PublicShell user={user}>{content}</PublicShell>
   );
 }

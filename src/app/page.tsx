@@ -122,7 +122,7 @@ export default async function HomePage() {
         >
           <div className="max-w-5xl mx-auto space-y-12">
             <div className="space-y-6">
-              <h2 className="text-3xl sm:text-5xl leading-[1.12] tracking-tight font-bold">
+              <h2 className="text-3xl sm:text-5xl leading-[1.12] tracking-tight font-bold text-center">
                 Confesión de la Iglesia de Cristo
               </h2>
               <ol className="list-decimal space-y-4 pl-6 text-sm sm:text-base text-[#D6CBB8] leading-relaxed marker:text-[#D4A366]">
@@ -220,24 +220,10 @@ export default async function HomePage() {
         {/* CREDO APOSTOLICO */}
         <section className="bg-[#FAF7F1] text-[#241A13] px-5 sm:px-12 py-14">
           <div className="max-w-4xl mx-auto space-y-8 scroll-grow">
-            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#E3DACB] pb-4">
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
+            <div className="border-b border-[#E3DACB] pb-4">
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-center">
                 CREDO APOSTÓLICO
               </h2>
-              <div className="flex gap-2">
-                <Link
-                  href="/cursos"
-                  className="px-4 py-1.5 rounded-full bg-[#241A13] text-white text-xs font-semibold hover:bg-[#A46B29]"
-                >
-                  Ver cursos
-                </Link>
-                <Link
-                  href="/predicas"
-                  className="px-4 py-1.5 rounded-full border border-[#241A13] text-xs font-semibold hover:bg-[#241A13] hover:text-white"
-                >
-                  Ver prédicas
-                </Link>
-              </div>
             </div>
             <div className="bg-white border border-[#E3DACB] rounded-2xl p-6 sm:p-10 shadow-sm space-y-5 text-center">
               <p className="text-base sm:text-lg leading-relaxed text-[#3D3127]">

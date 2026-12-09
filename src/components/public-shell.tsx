@@ -3,10 +3,9 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { GraduationCap, Menu, X } from 'lucide-react';
+import { GraduationCap, Menu, Sparkles, X } from 'lucide-react';
 import type { SessionUser } from '@/lib/auth/session';
 import { BrandLogo } from './brand-logo';
-import { BotGuiaWidget } from './bot-guia-widget';
 import { DownloadAppButton } from './download-app-button';
 import { SessionInactivityGuard } from './session-inactivity-guard';
 
@@ -30,6 +29,8 @@ export function PublicShell({
 }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const showAssistantLink =
+    pathname.startsWith('/cursos') || pathname.startsWith('/predicas');
 
   return (
     <div
@@ -71,6 +72,15 @@ export function PublicShell({
 
           <div className="hidden md:flex items-center gap-2">
             <DownloadAppButton variant="dark" />
+            {user && showAssistantLink && (
+              <Link
+                href="/asistente"
+                className="px-4 py-1.5 rounded-full border border-[#E9D5B5]/55 text-xs font-semibold uppercase tracking-wider text-[#FAF7F1] hover:bg-white/10 flex items-center gap-1.5"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Asistente IA</span>
+              </Link>
+            )}
             {user ? (
               <Link
                 href={
@@ -228,7 +238,6 @@ export function PublicShell({
         </div>
       </footer>
 
-      {isLanding && <BotGuiaWidget />}
       {user && <SessionInactivityGuard />}
     </div>
   );
