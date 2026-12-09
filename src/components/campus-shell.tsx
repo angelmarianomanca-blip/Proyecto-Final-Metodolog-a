@@ -24,6 +24,7 @@ import { toast } from 'sonner';
 import type { SessionUser } from '@/lib/auth/session';
 import { LABELS_ROL, SESSION_LAST_ACTIVITY_KEY } from '@/lib/constants';
 import { BrandLogo } from './brand-logo';
+import { BotGuiaWidget } from './bot-guia-widget';
 import { DownloadAppButton } from './download-app-button';
 import { SessionInactivityGuard } from './session-inactivity-guard';
 
@@ -39,6 +40,11 @@ export function CampusShell({
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const showAssistantLink =
+    pathname === '/mi-aprendizaje' ||
+    pathname.startsWith('/aula/') ||
+    pathname.startsWith('/gestion/cursos') ||
+    pathname.startsWith('/gestion/predicas');
 
   const sections = [
     {
@@ -46,6 +52,7 @@ export function CampusShell({
       show: true,
       links: [
         { href: '/mi-aprendizaje', label: 'Mis Cursos', icon: GraduationCap },
+        { href: '/predicas', label: 'Prédicas', icon: Headphones },
         { href: '/foros', label: 'Foros Temáticos', icon: MessageSquare },
         { href: '/asistente', label: 'Asistente IA (RAG)', icon: Sparkles },
         { href: '/perfil', label: 'Mi Perfil e Historial', icon: User },
@@ -209,14 +216,16 @@ export function CampusShell({
 
           <div className="flex items-center gap-2 shrink-0">
             <DownloadAppButton variant="light" />
-            <Link
-              href="/asistente"
-              className="px-3 py-1.5 rounded-full bg-[#F8EFE2] text-[#7C4F1D] border border-[#E4CCA8] text-xs font-semibold flex items-center gap-1.5 hover:bg-[#F1E2CA]"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Asistente IA</span>
-              <span className="sm:hidden">IA</span>
-            </Link>
+            {showAssistantLink && (
+              <Link
+                href="/asistente"
+                className="px-3 py-1.5 rounded-full bg-[#F8EFE2] text-[#7C4F1D] border border-[#E4CCA8] text-xs font-semibold flex items-center gap-1.5 hover:bg-[#F1E2CA]"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Asistente IA</span>
+                <span className="sm:hidden">IA</span>
+              </Link>
+            )}
           </div>
         </header>
 
@@ -229,6 +238,7 @@ export function CampusShell({
         </main>
       </div>
 
+      <BotGuiaWidget />
       <SessionInactivityGuard />
     </div>
   );

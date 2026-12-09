@@ -5,6 +5,7 @@ import { getSessionUser } from '@/lib/auth/session';
 import { obtenerPredicaDetalle } from '@/services/predicas';
 import { extractGoogleDriveFileId } from '@/lib/audio';
 import { isApiError } from '@/lib/errors';
+import { CampusShell } from '@/components/campus-shell';
 import { PublicShell } from '@/components/public-shell';
 import { PredicaPlayer } from '@/components/predica-player';
 import { ContextualAiChat } from '@/components/contextual-ai-chat';
@@ -30,9 +31,8 @@ export default async function PredicaDetallePage({
     ? { ...predica, urlArchivoAudio: `/api/predicas/${predica.id}/audio` }
     : predica;
 
-  return (
-    <PublicShell user={user} wide>
-      <Stack className="gap-5">
+  const content = (
+    <Stack className="gap-5">
         <Link
           href="/predicas"
           className="text-xs font-semibold uppercase tracking-wider text-[#66584B] hover:text-[#241A13] inline-flex items-center gap-1 w-fit"
@@ -61,7 +61,16 @@ export default async function PredicaDetallePage({
             />
           </div>
         </div>
-      </Stack>
+    </Stack>
+  );
+
+  return user ? (
+    <CampusShell user={user} wide>
+      {content}
+    </CampusShell>
+  ) : (
+    <PublicShell user={user} wide>
+      {content}
     </PublicShell>
   );
 }
