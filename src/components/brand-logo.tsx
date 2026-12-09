@@ -91,7 +91,7 @@ export function BrandLogo({
           <span className="italic font-normal text-[#D4A366]">de</span> Cristo
         </div>
         <div className="text-[9.5px] tracking-[0.22em] uppercase text-[#C4B49C] mt-1 font-medium">
-          Formación Teológica
+          Dogma Reformada
         </div>
       </div>
     </Link>

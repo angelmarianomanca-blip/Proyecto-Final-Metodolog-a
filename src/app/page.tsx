@@ -1,12 +1,10 @@
 import Link from 'next/link';
 import { ArrowRight, BookOpen, ChevronDown } from 'lucide-react';
 import { getSessionUser } from '@/lib/auth/session';
-import { listarCursos } from '@/services/cursos';
 import { PublicShell } from '@/components/public-shell';
 import { ScrollGrowObserver } from '@/components/scroll-grow';
 import { HomeDoctrinesSection } from '@/components/home-doctrines';
 import { TeacherPortrait } from '@/components/teacher-portrait';
-import { StatusBadge } from '@/components/ui/badge';
 
 const PROFESORES = [
   {
@@ -48,10 +46,7 @@ const PROFESORES = [
 ];
 
 export default async function HomePage() {
-  const [user, cursosRes] = await Promise.all([
-    getSessionUser(),
-    listarCursos(null, { page: '1', pageSize: '4' }),
-  ]);
+  const user = await getSessionUser();
 
   return (
     <PublicShell user={user} isLanding>
@@ -75,12 +70,12 @@ export default async function HomePage() {
           />
           <div className="relative z-10 max-w-3xl mx-auto space-y-6 hero-enter">
             <span className="inline-block px-4 py-1.5 rounded-full bg-[#A46B29]/95 text-white text-xs font-semibold uppercase tracking-[0.18em] shadow-sm">
-              Formación Teológica Autodidacta
+              Crisostomo Alvarez 22, San Miguel de Tucumán
             </span>
             <h1 className="text-4xl sm:text-6xl font-bold tracking-tight leading-[1.08] text-[#FAF7F1] drop-shadow-md">
-              Centro de
+              Adoracion
               <br />
-              Formación Teológica
+              En Espiritu y Verdad
             </h1>
 
             <div className="pt-2 flex justify-center">
@@ -126,37 +121,28 @@ export default async function HomePage() {
           className="scroll-grow bg-[#241A13] text-[#FAF7F1] px-6 sm:px-12 py-16 sm:py-24 border-t border-white/10"
         >
           <div className="max-w-5xl mx-auto space-y-12">
-            <h2 className="text-3xl sm:text-5xl leading-[1.12] tracking-tight space-y-1.5">
-              <div>
-                <strong className="font-bold">Escucha</strong>{' '}
-                <span className="font-light text-[#E9D5B5]">su Palabra.</span>{' '}
-                <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#A46B29] text-white align-middle ml-1">
-                  <BookOpen className="w-4 h-4" />
-                </span>
-              </div>
-              <div>
-                <strong className="font-bold">Afirma</strong>{' '}
-                <span className="font-light text-[#E9D5B5]">
-                  tu doctrina bíblica.
-                </span>
-              </div>
-              <div>
-                <strong className="font-bold">Camina</strong>{' '}
-                <span className="font-light text-[#E9D5B5]">
-                  junto a tu iglesia.
-                </span>
-              </div>
-            </h2>
+            <div className="space-y-6">
+              <h2 className="text-3xl sm:text-5xl leading-[1.12] tracking-tight font-bold">
+                Confesión de la Iglesia de Cristo
+              </h2>
+              <ol className="list-decimal space-y-4 pl-6 text-sm sm:text-base text-[#D6CBB8] leading-relaxed marker:text-[#D4A366]">
+                <li>
+                  Creemos y adoramos al Todopoderoso Hacedor y Creador Jehová
+                  (Apocalipsis 14:7). Un Dios: Padre, Hijo y Espíritu Santo
+                  (Mateo 28:19).
+                </li>
+                <li>
+                  Confesamos que Jesucristo es nuestro Señor y Salvador
+                  (Romanos 10:9-10).
+                </li>
+                <li>
+                  Reconocemos la Santa Biblia como escritura inspirada y
+                  revelada (2.ª Timoteo 3:16).
+                </li>
+              </ol>
+            </div>
 
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 pt-4">
-              <p className="text-sm sm:text-base text-[#D6CBB8] max-w-md leading-relaxed">
-                <strong className="text-white">
-                  Crece en intimidad con Dios
-                </strong>{' '}
-                a tu propio ritmo, con cursos claros, prédicas con transcripción
-                completa y{' '}
-                <strong className="text-white">acompañamiento cercano</strong>.
-              </p>
               <div className="flex flex-col gap-2.5 w-full sm:w-auto">
                 <Link
                   href="/cursos"
@@ -231,18 +217,13 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* ACCESO DIRECTO A CURSOS PUBLICADOS DESDE BD */}
+        {/* CREDO APOSTOLICO */}
         <section className="bg-[#FAF7F1] text-[#241A13] px-5 sm:px-12 py-14">
-          <div className="max-w-5xl mx-auto space-y-8 scroll-grow">
+          <div className="max-w-4xl mx-auto space-y-8 scroll-grow">
             <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#E3DACB] pb-4">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-[#A46B29]">
-                  Acceso Libre y Gratuito
-                </span>
-                <h2 className="text-2xl sm:text-3xl font-bold mt-1">
-                  Comenzá hoy un curso o escuchá una prédica
-                </h2>
-              </div>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
+                CREDO APOSTÓLICO
+              </h2>
               <div className="flex gap-2">
                 <Link
                   href="/cursos"
@@ -258,38 +239,24 @@ export default async function HomePage() {
                 </Link>
               </div>
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {cursosRes.data.map((c) => (
-                <div
-                  key={c.id}
-                  className="bg-white border border-[#E3DACB] rounded-2xl p-6 flex flex-col justify-between gap-4 hover:border-[#A46B29] transition-colors"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#A46B29]">
-                        {c.profesor}
-                      </span>
-                      <StatusBadge status={c.estado} />
-                    </div>
-                    <h3 className="text-lg font-bold">{c.titulo}</h3>
-                    <p className="text-sm text-[#66584B] line-clamp-2">
-                      {c.descripcion}
-                    </p>
-                  </div>
-                  <div className="pt-3 border-t border-[#E3DACB] flex items-center justify-between">
-                    <span className="text-xs text-[#66584B]">
-                      {c.totalModulos} módulos · {c.totalLecciones} lecciones
-                    </span>
-                    <Link
-                      href={`/cursos/${c.id}`}
-                      className="px-4 py-1.5 rounded-full bg-[#A46B29] text-white text-xs font-semibold hover:bg-[#88561D]"
-                    >
-                      Ver temario →
-                    </Link>
-                  </div>
-                </div>
-              ))}
+            <div className="bg-white border border-[#E3DACB] rounded-2xl p-6 sm:p-10 shadow-sm space-y-5 text-center">
+              <p className="text-base sm:text-lg leading-relaxed text-[#3D3127]">
+                Creo en Dios Todopoderoso, Creador del cielo y de la tierra.
+              </p>
+              <p className="text-base sm:text-lg leading-relaxed text-[#3D3127]">
+                En Jesucristo su único Hijo, nuestro Señor, que fue concebido
+                por obra y gracia del Espíritu Santo. Y nació de Santa María
+                virgen. Padeció bajo el poder de Poncio Pilato. Fue crucificado,
+                muerto y sepultado. Descendió a los infiernos. Al tercer día
+                resucitó. Subió a los cielos. Y está sentado a la diestra de
+                Dios Padre Todopoderoso. Desde allí ha de venir a juzgar a los
+                vivos y a los muertos.
+              </p>
+              <p className="text-base sm:text-lg leading-relaxed text-[#3D3127]">
+                Creo en el Espíritu Santo. En la Santa Iglesia Universal. En la
+                comunión de los Santos. En el perdón de los pecados. En la
+                resurrección de la carne. En la vida perdurable. Amén.
+              </p>
             </div>
           </div>
         </section>

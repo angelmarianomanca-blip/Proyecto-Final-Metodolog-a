@@ -92,7 +92,7 @@ export default function LoginPage() {
             Ingresá a tu Campus
           </h1>
           <p className="text-xs text-[#66584B]">
-            Iglesia de Cristo · Formación Teológica Autodidacta
+            Iglesia de Cristo · Dogma Reformada
           </p>
         </div>
 
@@ -155,7 +155,7 @@ export default function LoginPage() {
       </div>
 
       <div className="text-center text-xs text-[#B3A593]">
-        Iglesia de Cristo · Plataforma Web de Formación Teológica Autodidacta
+        Iglesia de Cristo · Plataforma Web Teológica Sistematica
       </div>
     </div>
   );
