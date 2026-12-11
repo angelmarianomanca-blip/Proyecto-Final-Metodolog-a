@@ -236,3 +236,19 @@ export const informacionInstitucional = sqliteTable(
       .references(() => usuarios.idUsuario),
   }
 );
+
+export const cultoConfiguracion = sqliteTable('culto_configuracion', {
+  id: integer('id').primaryKey(),
+  meetUrl: text('meet_url').notNull().default(''),
+  whatsappNumero: text('whatsapp_numero')
+    .notNull()
+    .default('549381413013923'),
+  enVivoManual: integer('en_vivo_manual', { mode: 'boolean' })
+    .notNull()
+    .default(false),
+  devocionalInicio: text('devocional_inicio').notNull().default('06:30'),
+  devocionalFin: text('devocional_fin').notNull().default('07:00'),
+  cultoDominical: text('culto_dominical').notNull().default('11:00'),
+  transmisionInicio: text('transmision_inicio').notNull().default('11:40'),
+  transmisionFin: text('transmision_fin').notNull().default('12:30'),
+});

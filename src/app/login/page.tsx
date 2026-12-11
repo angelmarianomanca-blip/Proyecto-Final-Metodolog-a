@@ -155,7 +155,7 @@ export default function LoginPage() {
       </div>
 
       <div className="text-center text-xs text-[#B3A593]">
-        Iglesia de Cristo · Plataforma Web Teológica Sistematica
+        Iglesia de Cristo · Plataforma Web Teológia Sistematica
       </div>
     </div>
   );

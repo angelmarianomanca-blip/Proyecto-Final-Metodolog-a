@@ -7,6 +7,7 @@ import {
   BarChart3,
   BookOpen,
   Building2,
+  Church,
   GraduationCap,
   Headphones,
   HelpCircle,
@@ -25,6 +26,7 @@ import type { SessionUser } from '@/lib/auth/session';
 import { LABELS_ROL, SESSION_LAST_ACTIVITY_KEY } from '@/lib/constants';
 import { BrandLogo } from './brand-logo';
 import { BotGuiaWidget } from './bot-guia-widget';
+import { obtenerEstadoCulto, type CultoConfiguracion } from '@/lib/culto';
 import { DownloadAppButton } from './download-app-button';
 import { SessionInactivityGuard } from './session-inactivity-guard';
 
@@ -40,17 +42,45 @@ export function CampusShell({
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [cultoEnVivo, setCultoEnVivo] = React.useState(false);
   const showAssistantLink =
     pathname === '/mi-aprendizaje' ||
     pathname.startsWith('/aula/') ||
     pathname.startsWith('/gestion/cursos') ||
     pathname.startsWith('/gestion/predicas');
 
+  React.useEffect(() => {
+    let active = true;
+    const refreshCultoStatus = async () => {
+      try {
+        const response = await fetch('/api/culto', { cache: 'no-store' });
+        if (!response.ok) {
+          throw new Error(`No se pudo consultar el estado del culto (${response.status}).`);
+        }
+        const data = (await response.json()) as {
+          config: CultoConfiguracion;
+        };
+        if (active) {
+          setCultoEnVivo(obtenerEstadoCulto(data.config).enVivo);
+        }
+      } catch (error) {
+        console.error('Error consultando el estado del culto:', error);
+      }
+    };
+    void refreshCultoStatus();
+    const timer = window.setInterval(refreshCultoStatus, 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
   const sections = [
     {
       title: 'Aprendizaje y Comunidad',
       show: true,
       links: [
+        { href: '/culto', label: 'Culto Devocional', icon: Church },
         { href: '/mi-aprendizaje', label: 'Mis Cursos', icon: GraduationCap },
         { href: '/predicas', label: 'Prédicas', icon: Headphones },
         { href: '/foros', label: 'Foros Temáticos', icon: MessageSquare },
@@ -149,6 +179,12 @@ export function CampusShell({
                   >
                     <Icon className="w-4 h-4 shrink-0" />
                     <span className="truncate">{l.label}</span>
+                    {l.href === '/culto' && cultoEnVivo && (
+                      <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[9px] font-bold tracking-wider text-white">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
+                        EN VIVO
+                      </span>
+                    )}
                   </Link>
                 );
               })}

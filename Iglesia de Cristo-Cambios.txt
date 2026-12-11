@@ -1,0 +1,22 @@
+1ero ... 
+
+° Requerimiento Funcional : una nueva vista con fuerte énfasis, en CULTO VIA WEB. 
+llamada ya sea por google-meet o zoom que se accedera a traves de la plataforma
+° Horarios:
+Devocional, lunes a viernes 6:30hs a 7:00 
+Culto Domingo 11:00hs
+El domingo 11:40hs a 12:30hs. Transmisión en vivo.
+WhatsApp 381413013923
+
+2do .. 
+Modificaciones de la presentacion inicial, scroll, doctrinas y confesion
+Iglesia de Cristo 
+Crisostomo Alvarez 22, 
+S. M. Tucuman
+Dogma reformada
+
+//Para esto que lleve a una ventana aparte que conduce desde la app principal
+Culto Dom 1100hs 
+Culto Web ... 1140
+WhatsApp 381413013923
+Web ...
