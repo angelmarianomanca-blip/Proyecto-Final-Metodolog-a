@@ -319,3 +319,80 @@ export const editarInstitucionalSchema = z.strictObject({
   tipo: z.enum(TIPOS_INSTITUCIONAL).optional(),
   contenido: z.string().trim().min(20).max(15000).optional(),
 });
+
+const cultoHoraSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Ingresá una hora válida (HH:MM).');
+
+const meetUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((value) => {
+    if (!value) return true;
+    try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && url.hostname === 'meet.google.com';
+    } catch {
+      return false;
+    }
+  }, 'Ingresá un enlace HTTPS válido de Google Meet.');
+
+export const editarCultoSchema = z
+  .strictObject({
+    meetUrl: meetUrlSchema,
+    enVivoManual: z.boolean(),
+    whatsappNumero: z
+      .string()
+      .trim()
+      .regex(/^\d{8,15}$/, 'Ingresá un número internacional de 8 a 15 dígitos.')
+      .optional(),
+    devocionalInicio: cultoHoraSchema.optional(),
+    devocionalFin: cultoHoraSchema.optional(),
+    cultoDominical: cultoHoraSchema.optional(),
+    transmisionInicio: cultoHoraSchema.optional(),
+    transmisionFin: cultoHoraSchema.optional(),
+  })
+  .refine(
+    (data) =>
+      (data.devocionalInicio === undefined &&
+        data.devocionalFin === undefined &&
+        data.cultoDominical === undefined &&
+        data.transmisionInicio === undefined &&
+        data.transmisionFin === undefined) ||
+      (data.devocionalInicio !== undefined &&
+        data.devocionalFin !== undefined &&
+        data.cultoDominical !== undefined &&
+        data.transmisionInicio !== undefined &&
+        data.transmisionFin !== undefined),
+    {
+      message: 'Debés enviar todos los horarios juntos.',
+      path: ['horarios'],
+    }
+  )
+  .refine(
+    (data) => {
+      if (
+        data.devocionalInicio === undefined ||
+        data.devocionalFin === undefined ||
+        data.cultoDominical === undefined ||
+        data.transmisionInicio === undefined ||
+        data.transmisionFin === undefined
+      ) {
+        return true;
+      }
+      const minutes = (time: string) => {
+        const [hours, mins] = time.split(':').map(Number);
+        return hours * 60 + mins;
+      };
+      return (
+        minutes(data.devocionalInicio) < minutes(data.devocionalFin) &&
+        minutes(data.cultoDominical) < minutes(data.transmisionInicio) &&
+        minutes(data.transmisionInicio) < minutes(data.transmisionFin)
+      );
+    },
+    {
+      message: 'Revisá el orden de inicio y fin de los horarios.',
+      path: ['horarios'],
+    }
+  );
