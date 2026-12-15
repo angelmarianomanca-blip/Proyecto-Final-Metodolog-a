@@ -5,6 +5,7 @@ import { PublicShell } from '@/components/public-shell';
 import { ScrollGrowObserver } from '@/components/scroll-grow';
 import { HomeDoctrinesSection } from '@/components/home-doctrines';
 import {
+  BerkhofBookCard,
   ConfesionPhotoCard,
   CredoApostolicoCard,
   MarceloBaikSpotlight,
@@ -122,6 +123,11 @@ export default async function HomePage() {
             {/* Credo Apostólico a continuación de la Confesión */}
             <div className="scroll-grow pt-10 border-t border-white/15">
               <CredoApostolicoCard />
+            </div>
+
+            {/* Teología que seguimos: Teología Sistemática de Louis Berkhof (PDF desde Drive) */}
+            <div className="scroll-grow pt-10 border-t border-white/15">
+              <BerkhofBookCard />
             </div>
 
             {/* Único botón inferior */}
