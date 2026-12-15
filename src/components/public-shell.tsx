@@ -133,94 +133,107 @@ export function PublicShell({
 
           <button
             type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            className="md:hidden p-2 rounded-full border border-[#E9D5B5]/45 text-[#FAF7F1]"
-            aria-label="Menú"
+            onClick={() => setMenuOpen(true)}
+            className="md:hidden p-2 rounded-full border border-[#E9D5B5]/45 text-[#FAF7F1] hover:bg-white/10 transition-colors cursor-pointer"
+            aria-label="Abrir menú"
+            aria-expanded={menuOpen}
           >
-            {menuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            <Menu className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Barra lateral móvil */}
-        {menuOpen && (
-          <div className="fixed inset-0 z-50 flex md:hidden">
-            <aside className="w-72 max-w-[82vw] h-[100dvh] bg-[#241A13] text-white flex flex-col shadow-2xl border-r border-white/10 z-50">
-              <div className="p-4 border-b border-white/10 flex items-center justify-between gap-2">
-                <BrandLogo href="/" compact />
-                <button
-                  type="button"
+        {/* Barra lateral móvil desde la derecha con animación suave */}
+        <div
+          aria-hidden={!menuOpen}
+          className={`fixed inset-0 z-50 flex justify-end md:hidden transition-opacity duration-300 ${
+            menuOpen
+              ? 'opacity-100 pointer-events-auto'
+              : 'opacity-0 pointer-events-none'
+          }`}
+        >
+          <div
+            onClick={() => setMenuOpen(false)}
+            className="fixed inset-0 bg-black/60"
+            aria-hidden="true"
+          />
+
+          <aside
+            role="dialog"
+            aria-modal={menuOpen}
+            aria-label="Menú de navegación"
+            className={`relative z-10 w-72 max-w-[82vw] h-[100dvh] bg-[#241A13] text-white flex flex-col shadow-2xl border-l border-white/10 transform transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+              menuOpen ? 'translate-x-0' : 'translate-x-full'
+            }`}
+          >
+            <div className="h-16 px-4 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+              <BrandLogo href="/" compact />
+              <button
+                type="button"
+                onClick={() => setMenuOpen(false)}
+                className="p-2 rounded-full border border-[#E9D5B5]/45 text-[#FAF7F1] hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                aria-label="Cerrar menú"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 space-y-1.5 overflow-y-auto flex-1">
+              <div className="px-3 pt-1 pb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#B3A593]">
+                Navegación
+              </div>
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const active =
+                  item.href === '/'
+                    ? pathname === '/'
+                    : pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMenuOpen(false)}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-full text-xs font-semibold uppercase tracking-wider transition-colors ${
+                      active
+                        ? 'bg-[#A46B29] text-white'
+                        : 'text-[#E3DACB] hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+
+            <div className="p-4 border-t border-white/10 bg-[#1C140E] shrink-0">
+              {user ? (
+                <Link
+                  href={
+                    user.rol === 'admin'
+                      ? '/panel'
+                      : user.rol === 'profesor'
+                        ? '/gestion/cursos'
+                        : '/mi-aprendizaje'
+                  }
                   onClick={() => setMenuOpen(false)}
-                  className="p-1.5 rounded-full border border-white/25 text-white hover:bg-white/10 transition-colors cursor-pointer"
-                  aria-label="Cerrar menú"
+                  className="w-full py-2.5 px-4 rounded-full bg-[#A46B29] hover:bg-[#88561D] text-white text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
                 >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="p-3 space-y-1.5 overflow-y-auto flex-1">
-                <div className="px-3 pt-1 pb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#B3A593]">
-                  Navegación
-                </div>
-                {NAV_ITEMS.map((item) => {
-                  const Icon = item.icon;
-                  const active =
-                    item.href === '/'
-                      ? pathname === '/'
-                      : pathname.startsWith(item.href);
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setMenuOpen(false)}
-                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-full text-xs font-semibold uppercase tracking-wider transition-colors ${
-                        active
-                          ? 'bg-[#A46B29] text-white'
-                          : 'text-[#E3DACB] hover:bg-white/10 hover:text-white'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <span>{item.label}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-
-              <div className="p-4 border-t border-white/10 bg-[#1C140E]">
-                {user ? (
-                  <Link
-                    href={
-                      user.rol === 'admin'
-                        ? '/panel'
-                        : user.rol === 'profesor'
-                          ? '/gestion/cursos'
-                          : '/mi-aprendizaje'
-                    }
-                    onClick={() => setMenuOpen(false)}
-                    className="w-full py-2.5 px-4 rounded-full bg-[#A46B29] hover:bg-[#88561D] text-white text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <GraduationCap className="w-4 h-4" />
-                    <span>Ir al Campus</span>
-                  </Link>
-                ) : (
-                  <Link
-                    href="/login"
-                    onClick={() => setMenuOpen(false)}
-                    className="w-full py-2.5 px-4 rounded-full bg-[#A46B29] hover:bg-[#88561D] text-white text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <LogIn className="w-4 h-4" />
-                    <span>Ingresar</span>
-                  </Link>
-                )}
-              </div>
-            </aside>
-
-            <div
-              onClick={() => setMenuOpen(false)}
-              className="flex-1 bg-black/60"
-              aria-hidden="true"
-            />
-          </div>
-        )}
+                  <GraduationCap className="w-4 h-4" />
+                  <span>Ir al Campus</span>
+                </Link>
+              ) : (
+                <Link
+                  href="/login"
+                  onClick={() => setMenuOpen(false)}
+                  className="w-full py-2.5 px-4 rounded-full bg-[#A46B29] hover:bg-[#88561D] text-white text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>Ingresar</span>
+                </Link>
+              )}
+            </div>
+          </aside>
+        </div>
       </header>
 
       {isLanding ? (
