@@ -12,7 +12,7 @@ export function BrandEmblem({
   tone?: 'light' | 'dark';
 }) {
   const dims =
-    size === 'lg' ? 'w-12 h-12' : size === 'sm' ? 'w-8 h-8' : 'w-9 h-9';
+    size === 'lg' ? 'w-11 h-11' : size === 'sm' ? 'w-8 h-8' : 'w-9 h-9';
   const strokePrimary = tone === 'light' ? '#FAF7F1' : '#241A13';
   const strokeAccent = tone === 'light' ? '#D4A366' : '#A46B29';
 
@@ -23,7 +23,6 @@ export function BrandEmblem({
       fill="none"
       aria-hidden="true"
     >
-      {/* Sello exterior fino */}
       <circle
         cx="20"
         cy="20"
@@ -32,7 +31,6 @@ export function BrandEmblem({
         strokeWidth="1.25"
         strokeOpacity="0.85"
       />
-      {/* Aro interior punteado sutil / línea fina */}
       <circle
         cx="20"
         cy="20"
@@ -41,14 +39,12 @@ export function BrandEmblem({
         strokeWidth="0.75"
         strokeOpacity="0.28"
       />
-      {/* Cruz clásica estilizada */}
       <path
         d="M20 9.5V23.5M14.5 14.5H25.5"
         stroke={strokePrimary}
         strokeWidth="1.75"
         strokeLinecap="square"
       />
-      {/* Base de Escritura abierta (trazo arquitectónico minimalista) */}
       <path
         d="M11.5 27.5C14.2 25.8 17.3 25.8 20 27.4C22.7 25.8 25.8 25.8 28.5 27.5"
         stroke={strokeAccent}
@@ -69,30 +65,66 @@ export function BrandEmblem({
 export function BrandLogo({
   href = '/',
   compact = false,
+  size,
+  showSubtitle = true,
 }: {
   href?: string;
   compact?: boolean;
+  size?: 'sm' | 'md' | 'lg';
+  showSubtitle?: boolean;
 }) {
+  const resolvedSize: 'sm' | 'md' | 'lg' = size ?? (compact ? 'sm' : 'md');
+
+  const titleClasses =
+    resolvedSize === 'lg'
+      ? 'text-[1.75rem] tracking-[0.02em]'
+      : resolvedSize === 'sm'
+        ? 'text-[1.28rem] tracking-[0.015em]'
+        : 'text-[1.5rem] sm:text-[1.72rem] tracking-[0.02em]';
+
   return (
     <Link
       href={href}
-      className="group inline-flex items-center gap-3 text-left"
+      className="group inline-flex items-center gap-3 text-left shrink-0"
     >
       <div className="transition-transform duration-300 group-hover:scale-[1.04]">
-        <BrandEmblem size={compact ? 'sm' : 'md'} tone="light" />
+        <BrandEmblem size={resolvedSize} tone="light" />
       </div>
-      <div className="border-l border-[#E9D5B5]/20 pl-3 leading-none">
-        <div
-          className={`font-serif-editorial font-semibold tracking-tight text-[#FAF7F1] ${
-            compact ? 'text-base' : 'text-lg sm:text-[1.22rem]'
-          }`}
-        >
-          Iglesia{' '}
-          <span className="italic font-normal text-[#D4A366]">de</span> Cristo
-        </div>
-        <div className="text-[9.5px] tracking-[0.22em] uppercase text-[#C4B49C] mt-1 font-medium">
-          Dogma Reformada
-        </div>
+      <div className="border-l border-[#D4A366]/35 pl-3 leading-none">
+        {compact ? (
+          <>
+            <div
+              className={`font-brand-display font-semibold text-[#FAF7F1] leading-[0.95] whitespace-nowrap ${titleClasses}`}
+            >
+              <span>Iglesia </span>
+              <span className="italic font-medium text-[#D4A366]">de</span>
+              <span> Cristo</span>
+            </div>
+            {showSubtitle && (
+              <div className="mt-1 text-[8.5px] tracking-[0.2em] uppercase text-[#C9B69A] font-medium">
+                Dogma Reformada
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="flex items-baseline gap-2.5 whitespace-nowrap">
+            <div
+              className={`font-brand-display font-semibold text-[#FAF7F1] leading-[0.95] ${titleClasses}`}
+            >
+              <span>Iglesia </span>
+              <span className="italic font-medium text-[#D4A366]">de</span>
+              <span> Cristo</span>
+            </div>
+            {showSubtitle && (
+              <span className="hidden sm:inline-flex items-center gap-2 text-[10px] sm:text-[10.5px] tracking-[0.18em] uppercase text-[#C9B69A] font-medium translate-y-[1px]">
+                <span className="text-[#D4A366]/65" aria-hidden="true">
+                  ·
+                </span>
+                <span>Dogma Reformada</span>
+              </span>
+            )}
+          </div>
+        )}
       </div>
     </Link>
   );

@@ -1,8 +1,8 @@
-const CACHE_NAME = 'teo-static-v1';
+const CACHE_NAME = 'teo-static-v2';
 const STATIC_ASSETS = [
   '/images/hero-biblia.jpg',
-  '/icons/app-icon.svg',
-  '/icons/app-icon-maskable.svg',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -36,7 +36,6 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
 
-  // Cache-first solo para imágenes e íconos estáticos
   if (
     url.pathname.startsWith('/images/') ||
     url.pathname.startsWith('/icons/')

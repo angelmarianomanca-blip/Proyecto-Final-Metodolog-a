@@ -3,10 +3,16 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { GraduationCap, Menu, Sparkles, X } from 'lucide-react';
+import {
+  ExternalLink,
+  GraduationCap,
+  MapPin,
+  Menu,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import type { SessionUser } from '@/lib/auth/session';
 import { BrandLogo } from './brand-logo';
-import { DownloadAppButton } from './download-app-button';
 import { SessionInactivityGuard } from './session-inactivity-guard';
 
 const NAV_ITEMS = [
@@ -45,10 +51,12 @@ export function PublicShell({
             : 'sticky top-0 bg-[#241A13]'
         } z-30 border-b border-white/10 text-white`}
       >
-        <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
-          <BrandLogo href="/" />
+        <div className="w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] gap-4">
+          <div className="justify-self-start">
+            <BrandLogo href="/" />
+          </div>
 
-          <nav className="hidden md:flex items-center gap-2">
+          <nav className="hidden md:flex items-center justify-center gap-2 justify-self-center">
             {NAV_ITEMS.map((item) => {
               const active =
                 item.href === '/'
@@ -70,8 +78,7 @@ export function PublicShell({
             })}
           </nav>
 
-          <div className="hidden md:flex items-center gap-2">
-            <DownloadAppButton variant="dark" />
+          <div className="hidden md:flex items-center justify-end gap-2 justify-self-end">
             {user && showAssistantLink && (
               <Link
                 href="/asistente"
@@ -96,20 +103,12 @@ export function PublicShell({
                 <span>Campus</span>
               </Link>
             ) : (
-              <>
-                <Link
-                  href="/login"
-                  className="px-4 py-1.5 rounded-full border border-[#E9D5B5]/55 text-xs font-semibold uppercase tracking-wider text-[#FAF7F1] hover:bg-white/10"
-                >
-                  Ingresar
-                </Link>
-                <Link
-                  href="/registro"
-                  className="px-4 py-1.5 rounded-full bg-[#A46B29] text-white text-xs font-semibold uppercase tracking-wider hover:bg-[#88561D]"
-                >
-                  Registrarse
-                </Link>
-              </>
+              <Link
+                href="/login"
+                className="px-4 py-1.5 rounded-full bg-[#A46B29] text-white text-xs font-semibold uppercase tracking-wider hover:bg-[#88561D] transition-colors"
+              >
+                Ingresar
+              </Link>
             )}
           </div>
 
@@ -157,22 +156,13 @@ export function PublicShell({
                   Ir al Campus
                 </Link>
               ) : (
-                <>
-                  <Link
-                    href="/login"
-                    onClick={() => setMenuOpen(false)}
-                    className="flex-1 py-2 rounded-full border border-[#E9D5B5]/50 text-xs font-semibold uppercase text-center"
-                  >
-                    Ingresar
-                  </Link>
-                  <Link
-                    href="/registro"
-                    onClick={() => setMenuOpen(false)}
-                    className="flex-1 py-2 rounded-full bg-[#A46B29] text-white text-xs font-semibold uppercase text-center"
-                  >
-                    Registrarse
-                  </Link>
-                </>
+                <Link
+                  href="/login"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex-1 py-2 rounded-full bg-[#A46B29] text-white text-xs font-semibold uppercase text-center"
+                >
+                  Ingresar
+                </Link>
               )}
             </div>
           </div>
@@ -192,12 +182,12 @@ export function PublicShell({
       )}
 
       <footer className="bg-[#1C140E] text-[#CFC4B4] border-t border-white/10">
-        <div className="max-w-6xl mx-auto px-4 py-10 grid grid-cols-1 sm:grid-cols-3 gap-8 text-sm">
+        <div className="max-w-6xl mx-auto px-4 py-10 grid grid-cols-1 sm:grid-cols-3 gap-8 text-sm items-start">
           <div className="space-y-2.5">
-            <BrandLogo href="/" compact />
-            <p className="text-xs text-[#B3A593] leading-relaxed">
-              Plataforma de formación teológica autodidacta. Educación continua,
-              gratuita y asincrónica.
+            <BrandLogo href="/" compact showSubtitle={false} />
+            <p className="text-xs text-[#B3A593] leading-relaxed max-w-xs">
+              Plataforma de formación teológica. Educación continua, gratuita y
+              asincrónica.
             </p>
           </div>
           <div className="space-y-2 text-xs">
@@ -223,17 +213,34 @@ export function PublicShell({
               </Link>
             </div>
           </div>
-          <div className="space-y-2 text-xs">
-            <div className="font-semibold text-[#FAF7F1] uppercase tracking-wider mb-1">
-              Congregaciones
+          <div className="space-y-2.5 text-xs">
+            <div className="font-semibold text-[#FAF7F1] uppercase tracking-wider">
+              Congregación
             </div>
-            <div className="text-[#B3A593]">
-              Sede Central San Miguel de Tucumán
+            <div className="flex items-start gap-1.5 text-[#D8CBB8]">
+              <MapPin className="w-3.5 h-3.5 text-[#D4A366] shrink-0 mt-0.5" />
+              <span>Crisóstomo Álvarez 22, San Miguel de Tucumán</span>
             </div>
-            <div className="text-[#B3A593]">Yerba Buena · Tafí Viejo</div>
-            <div className="text-[#D4A366] font-medium">
-              Abierto a estudiantes externos
+
+            <div className="w-full max-w-[230px] rounded-lg overflow-hidden border border-white/15 bg-[#241A13]">
+              <iframe
+                title="Ubicación GPS — Crisóstomo Álvarez 22, San Miguel de Tucumán"
+                src="https://maps.google.com/maps?q=Crisostomo%20Alvarez%2022,%20San%20Miguel%20de%20Tucuman,%20Tucuman,%20Argentina&t=&z=16&ie=UTF8&iwloc=&output=embed"
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                className="w-full h-24 border-0"
+              />
             </div>
+
+            <a
+              href="https://www.google.com/maps/search/?api=1&query=Crisostomo+Alvarez+22,+San+Miguel+de+Tucuman,+Tucuman,+Argentina"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-[#D4A366] hover:text-[#F5E1BE] font-medium transition-colors"
+            >
+              <span>Ver ubicación en GPS</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
           </div>
         </div>
       </footer>

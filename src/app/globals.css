@@ -37,6 +37,10 @@ body {
   font-family: Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif;
 }
 
+.font-brand-display {
+  font-family: "Cormorant Garamond", Georgia, "Palatino Linotype", serif;
+}
+
 /* Animación GPU-only suave y placentera al scrollear */
 .scroll-grow {
   transition:
