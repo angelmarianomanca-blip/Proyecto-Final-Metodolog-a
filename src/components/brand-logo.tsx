@@ -12,7 +12,7 @@ export function BrandEmblem({
   tone?: 'light' | 'dark';
 }) {
   const dims =
-    size === 'lg' ? 'w-11 h-11' : size === 'sm' ? 'w-8 h-8' : 'w-9 h-9';
+    size === 'lg' ? 'w-12 h-12' : size === 'sm' ? 'w-8 h-8' : 'w-9 h-9';
   const strokePrimary = tone === 'light' ? '#FAF7F1' : '#241A13';
   const strokeAccent = tone === 'light' ? '#D4A366' : '#A46B29';
 
@@ -77,10 +77,10 @@ export function BrandLogo({
 
   const titleClasses =
     resolvedSize === 'lg'
-      ? 'text-[1.75rem] tracking-[0.02em]'
+      ? 'text-[1.55rem]'
       : resolvedSize === 'sm'
-        ? 'text-[1.28rem] tracking-[0.015em]'
-        : 'text-[1.5rem] sm:text-[1.72rem] tracking-[0.02em]';
+        ? 'text-[1.18rem]'
+        : 'text-[1.3rem] sm:text-[1.42rem]';
 
   return (
     <Link
@@ -90,39 +90,17 @@ export function BrandLogo({
       <div className="transition-transform duration-300 group-hover:scale-[1.04]">
         <BrandEmblem size={resolvedSize} tone="light" />
       </div>
-      <div className="border-l border-[#D4A366]/35 pl-3 leading-none">
-        {compact ? (
-          <>
-            <div
-              className={`font-brand-display font-semibold text-[#FAF7F1] leading-[0.95] whitespace-nowrap ${titleClasses}`}
-            >
-              <span>Iglesia </span>
-              <span className="italic font-medium text-[#D4A366]">de</span>
-              <span> Cristo</span>
-            </div>
-            {showSubtitle && (
-              <div className="mt-1 text-[8.5px] tracking-[0.2em] uppercase text-[#C9B69A] font-medium">
-                Dogma Reformada
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="flex items-baseline gap-2.5 whitespace-nowrap">
-            <div
-              className={`font-brand-display font-semibold text-[#FAF7F1] leading-[0.95] ${titleClasses}`}
-            >
-              <span>Iglesia </span>
-              <span className="italic font-medium text-[#D4A366]">de</span>
-              <span> Cristo</span>
-            </div>
-            {showSubtitle && (
-              <span className="hidden sm:inline-flex items-center gap-2 text-[10px] sm:text-[10.5px] tracking-[0.18em] uppercase text-[#C9B69A] font-medium translate-y-[1px]">
-                <span className="text-[#D4A366]/65" aria-hidden="true">
-                  ·
-                </span>
-                <span>Dogma Reformada</span>
-              </span>
-            )}
+      <div className="border-l border-[#E9D5B5]/20 pl-3 leading-none">
+        <div
+          className={`font-brand-display font-semibold tracking-[0.015em] text-[#FAF7F1] leading-[0.95] whitespace-nowrap ${titleClasses}`}
+        >
+          <span>Iglesia </span>
+          <span className="italic font-medium text-[#D4A366]">de</span>
+          <span> Cristo</span>
+        </div>
+        {showSubtitle && (
+          <div className="text-[9.5px] tracking-[0.22em] uppercase text-[#C4B49C] mt-1 font-medium">
+            Dogma Reformada
           </div>
         )}
       </div>

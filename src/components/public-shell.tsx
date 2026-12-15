@@ -4,8 +4,13 @@ import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  BookOpen,
   ExternalLink,
   GraduationCap,
+  Headphones,
+  Home,
+  Landmark,
+  LogIn,
   MapPin,
   Menu,
   Sparkles,
@@ -16,10 +21,10 @@ import { BrandLogo } from './brand-logo';
 import { SessionInactivityGuard } from './session-inactivity-guard';
 
 const NAV_ITEMS = [
-  { href: '/', label: 'Inicio' },
-  { href: '/cursos', label: 'Cursos Online' },
-  { href: '/predicas', label: 'Prédicas' },
-  { href: '/institucional', label: 'Doctrinas' },
+  { href: '/', label: 'Inicio', icon: Home },
+  { href: '/cursos', label: 'Cursos Online', icon: BookOpen },
+  { href: '/predicas', label: 'Prédicas', icon: Headphones },
+  { href: '/institucional', label: 'Doctrinas', icon: Landmark },
 ];
 
 export function PublicShell({
@@ -37,6 +42,20 @@ export function PublicShell({
   const [menuOpen, setMenuOpen] = React.useState(false);
   const showAssistantLink =
     pathname.startsWith('/cursos') || pathname.startsWith('/predicas');
+
+  React.useEffect(() => {
+    if (!menuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
 
   return (
     <div
@@ -122,49 +141,84 @@ export function PublicShell({
           </button>
         </div>
 
+        {/* Barra lateral móvil */}
         {menuOpen && (
-          <div className="md:hidden border-t border-white/15 bg-[#241A13] px-4 py-4 space-y-3">
-            <div className="flex flex-col gap-2">
-              {NAV_ITEMS.map((item) => {
-                const active =
-                  item.href === '/'
-                    ? pathname === '/'
-                    : pathname.startsWith(item.href);
-                return (
+          <div className="fixed inset-0 z-50 flex md:hidden">
+            <aside className="w-72 max-w-[82vw] h-[100dvh] bg-[#241A13] text-white flex flex-col shadow-2xl border-r border-white/10 z-50">
+              <div className="p-4 border-b border-white/10 flex items-center justify-between gap-2">
+                <BrandLogo href="/" compact />
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen(false)}
+                  className="p-1.5 rounded-full border border-white/25 text-white hover:bg-white/10 transition-colors cursor-pointer"
+                  aria-label="Cerrar menú"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-3 space-y-1.5 overflow-y-auto flex-1">
+                <div className="px-3 pt-1 pb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#B3A593]">
+                  Navegación
+                </div>
+                {NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const active =
+                    item.href === '/'
+                      ? pathname === '/'
+                      : pathname.startsWith(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMenuOpen(false)}
+                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-full text-xs font-semibold uppercase tracking-wider transition-colors ${
+                        active
+                          ? 'bg-[#A46B29] text-white'
+                          : 'text-[#E3DACB] hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+
+              <div className="p-4 border-t border-white/10 bg-[#1C140E]">
+                {user ? (
                   <Link
-                    key={item.href}
-                    href={item.href}
+                    href={
+                      user.rol === 'admin'
+                        ? '/panel'
+                        : user.rol === 'profesor'
+                          ? '/gestion/cursos'
+                          : '/mi-aprendizaje'
+                    }
                     onClick={() => setMenuOpen(false)}
-                    className={`px-4 py-2 rounded-full text-xs font-semibold uppercase tracking-wider border text-center ${
-                      active
-                        ? 'bg-[#A46B29] text-white border-[#A46B29]'
-                        : 'border-[#E9D5B5]/45 text-[#FAF7F1]'
-                    }`}
+                    className="w-full py-2.5 px-4 rounded-full bg-[#A46B29] hover:bg-[#88561D] text-white text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
                   >
-                    {item.label}
+                    <GraduationCap className="w-4 h-4" />
+                    <span>Ir al Campus</span>
                   </Link>
-                );
-              })}
-            </div>
-            <div className="pt-3 border-t border-white/15 flex gap-2">
-              {user ? (
-                <Link
-                  href="/mi-aprendizaje"
-                  onClick={() => setMenuOpen(false)}
-                  className="flex-1 py-2 rounded-full bg-[#A46B29] text-white text-xs font-semibold uppercase text-center"
-                >
-                  Ir al Campus
-                </Link>
-              ) : (
-                <Link
-                  href="/login"
-                  onClick={() => setMenuOpen(false)}
-                  className="flex-1 py-2 rounded-full bg-[#A46B29] text-white text-xs font-semibold uppercase text-center"
-                >
-                  Ingresar
-                </Link>
-              )}
-            </div>
+                ) : (
+                  <Link
+                    href="/login"
+                    onClick={() => setMenuOpen(false)}
+                    className="w-full py-2.5 px-4 rounded-full bg-[#A46B29] hover:bg-[#88561D] text-white text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    <span>Ingresar</span>
+                  </Link>
+                )}
+              </div>
+            </aside>
+
+            <div
+              onClick={() => setMenuOpen(false)}
+              className="flex-1 bg-black/60"
+              aria-hidden="true"
+            />
           </div>
         )}
       </header>
@@ -184,7 +238,7 @@ export function PublicShell({
       <footer className="bg-[#1C140E] text-[#CFC4B4] border-t border-white/10">
         <div className="max-w-6xl mx-auto px-4 py-10 grid grid-cols-1 sm:grid-cols-3 gap-8 text-sm items-start">
           <div className="space-y-2.5">
-            <BrandLogo href="/" compact showSubtitle={false} />
+            <BrandLogo href="/" compact />
             <p className="text-xs text-[#B3A593] leading-relaxed max-w-xs">
               Plataforma de formación teológica. Educación continua, gratuita y
               asincrónica.
